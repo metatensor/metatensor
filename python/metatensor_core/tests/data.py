@@ -6,6 +6,8 @@ import numpy as np
 import pytest
 import torch
 from ctypes_dlpack import (
+    DLDataType,
+    DLDataTypeCode,
     DLDevice,
     DLDeviceType,
     DLManagedTensorVersioned,
@@ -65,6 +67,29 @@ class MtsArrayMixin:
         assert device.device_id == 0
 
         free_mts_array(mts_array)
+
+    def test_dtype(self):
+        expected_codes = {
+            "b": DLDataTypeCode.kDLBool,
+            "i": DLDataTypeCode.kDLInt,
+            "u": DLDataTypeCode.kDLUInt,
+            "f": DLDataTypeCode.kDLFloat,
+            "c": DLDataTypeCode.kDLComplex,
+        }
+
+        for dtype in self.all_dtypes:
+            array = self.create_array((2, 3), dtype=dtype)
+            mts_array = metatensor._data.create_mts_array(array)
+
+            dl_dtype = DLDataType()
+            check_status(mts_array.dtype(mts_array.ptr, dl_dtype))
+
+            numpy_dtype = self.to_numpy(array).dtype
+            assert dl_dtype.code == expected_codes[numpy_dtype.kind], dtype
+            assert dl_dtype.bits == 8 * numpy_dtype.itemsize, dtype
+            assert dl_dtype.lanes == 1
+
+            free_mts_array(mts_array)
 
     def test_shape(self):
         array = self.create_array((2, 3, 4))

@@ -784,6 +784,46 @@ def test_save_dtypes(tmp_path, dtype, use_numpy):
     np.testing.assert_array_equal(vals_loaded, data)
 
 
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        "int8",
+        "int16",
+        "int32",
+        "int64",
+        "uint8",
+        "uint16",
+        "uint32",
+        "uint64",
+        "float16",
+        "float32",
+        "float64",
+        "bool",
+        "complex64",
+        "complex128",
+    ],
+)
+def test_save_load_torch_dtypes(dtype):
+    torch = pytest.importorskip("torch")
+    dtype = getattr(torch, dtype)
+
+    data = torch.arange(6).reshape(2, 3).to(dtype)
+    block = TensorBlock(
+        values=data,
+        samples=Labels.range("s", 2, array_backend="torch"),
+        components=[],
+        properties=Labels.range("p", 3, array_backend="torch"),
+    )
+    tensor = TensorMap(Labels.range("key", 1, array_backend="torch"), [block])
+
+    buffer = mts.io.save_buffer(tensor)
+    loaded = mts.io.load_buffer(buffer, array_backend="torch")
+
+    values = loaded.block(0).values
+    assert values.dtype == dtype
+    np.testing.assert_array_equal(values.numpy(), data.numpy())
+
+
 @pytest.mark.parametrize("use_numpy", (True, False))
 def test_save_fortran(tmp_path, use_numpy):
     data = np.array([[1, 2, 3], [4, 5, 6]], dtype=np.float64, order="F")
