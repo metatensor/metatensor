@@ -302,6 +302,18 @@ def test_block(tensor):
         with pytest.raises(ValueError, match=msg):
             tensor.block(key_2=0)
 
+        # non-integer values in the selection
+        msg = "expected integer values in selection, got key_1=a of type <class 'str'>"
+        with pytest.raises(TypeError, match=msg):
+            tensor.block(key_1="a")
+
+        msg = (
+            "expected integer values in selection, got key_1=None of type "
+            "<class 'NoneType'>"
+        )
+        with pytest.raises(TypeError, match=msg):
+            tensor.block({"key_1": None})
+
 
 def test_blocks(tensor):
     base_tensor = tensor.to(dtype=np.float32)
