@@ -302,18 +302,6 @@ def test_block(tensor):
         with pytest.raises(ValueError, match=msg):
             tensor.block(key_2=0)
 
-        # non-integer values in the selection
-        msg = "expected integer values in selection, got key_1=a of type <class 'str'>"
-        with pytest.raises(TypeError, match=msg):
-            tensor.block(key_1="a")
-
-        msg = (
-            "expected integer values in selection, got key_1=None of type "
-            "<class 'NoneType'>"
-        )
-        with pytest.raises(TypeError, match=msg):
-            tensor.block({"key_1": None})
-
 
 def test_blocks(tensor):
     base_tensor = tensor.to(dtype=np.float32)
@@ -342,6 +330,43 @@ def test_blocks(tensor):
 
         assert_equal(_values(blocks[0]), np.full((3, 1, 1), 1.0, dtype=np.float32))
         assert_equal(_values(blocks[1]), np.full((3, 1, 3), 2.0, dtype=np.float32))
+
+        # 0 blocks matching criteria
+        msg = "Couldn't find any block matching '\\(key_1=3\\)'"
+        with pytest.raises(ValueError, match=msg):
+            tensor.blocks(key_1=3)
+
+
+def test_block_selection_errors(tensor):
+    # numpy integers are accepted in addition to Python integers
+    block = tensor.block({"key_1": np.int64(1), "key_2": np.int32(0)})
+    assert_equal(block.values, np.full((3, 1, 3), 2.0))
+
+    msg = "expected integer values in selection, got key_1=1.0 of type <class 'float'>"
+    with pytest.raises(TypeError, match=msg):
+        tensor.block({"key_1": 1.0})
+
+    msg = (
+        "expected integer values in selection, got key_1=1.0 of type "
+        "<class 'numpy.float32'>"
+    )
+    with pytest.raises(TypeError, match=msg):
+        tensor.block({"key_1": np.float32(1.0)})
+
+    msg = "expected integer values in selection, got key_1=a of type <class 'str'>"
+    with pytest.raises(TypeError, match=msg):
+        tensor.block(key_1="a")
+
+    msg = (
+        "expected integer values in selection, got key_1=None of type "
+        "<class 'NoneType'>"
+    )
+    with pytest.raises(TypeError, match=msg):
+        tensor.block({"key_1": None})
+
+    msg = "invalid type for block selection: <class 'list'>"
+    with pytest.raises(TypeError, match=msg):
+        tensor.block([1, 0])
 
 
 def test_iter(tensor):
@@ -736,6 +761,21 @@ def test_different_dtype():
     )
     with pytest.raises(MetatensorError, match=message):
         _ = TensorMap(Labels.range("k", 2), [block_1, block_2])
+
+    # dtypes that can not be represented with DLPack
+    blocks = [
+        TensorBlock(
+            values=np.array([["a"]]),
+            samples=Labels.range("s", 1),
+            components=[],
+            properties=Labels.range("p", 1),
+        )
+        for _ in range(2)
+    ]
+
+    message = "unsupported numpy dtype kind: 'U' \\(<U1\\)"
+    with pytest.raises(ValueError, match=message):
+        _ = TensorMap(Labels.range("k", 2), blocks)
 
 
 def test_to():

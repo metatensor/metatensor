@@ -597,6 +597,30 @@ def test_wrong_load_error():
         mts.load_labels(io.BytesIO(buffer))
 
 
+def test_load_array_backend_errors(tensor, block):
+    tensor_bytes = bytes(tensor.save_buffer())
+    block_bytes = bytes(block.save_buffer())
+
+    message = "`array_backend` must be 'numpy' when `use_numpy` is True"
+    with pytest.raises(ValueError, match=message):
+        mts.io.load(io.BytesIO(tensor_bytes), use_numpy=True, array_backend="torch")
+
+    with pytest.raises(ValueError, match=message):
+        mts.io.load_buffer(tensor_bytes, use_numpy=True, array_backend="torch")
+
+    with pytest.raises(ValueError, match=message):
+        mts.io.load_block(
+            io.BytesIO(block_bytes), use_numpy=True, array_backend="torch"
+        )
+
+    with pytest.raises(ValueError, match=message):
+        mts.io.load_block_buffer(block_bytes, use_numpy=True, array_backend="torch")
+
+    message = "Unknown array backend 'foo'"
+    with pytest.raises(ValueError, match=message):
+        mts.io.load_buffer(tensor_bytes, array_backend="foo")
+
+
 @pytest.mark.parametrize("use_numpy", (True, False))
 @pytest.mark.parametrize("memory_buffer", (True, False))
 @pytest.mark.parametrize("standalone_fn", (True, False))
