@@ -1,36 +1,18 @@
-import re
 import warnings
 from typing import List, Optional, Tuple, Union
 
 import numpy as np
 
-from ._backend import torch_jit_is_scripting, torch_jit_script
-
-
-def parse_version(version):
-    match = re.match(r"(\d+)\.(\d+)\.(\d+).*", version)
-    if match:
-        return tuple(map(int, match.groups()))
-    else:
-        raise ValueError("Invalid version string format")
+from ._backend import torch_jit_script
 
 
 try:
     import torch
     from torch import Tensor as TorchTensor
 
-    torch_dtype = torch.dtype
-    torch_device = torch.device
-
 except ImportError:
 
     class TorchTensor:
-        pass
-
-    class torch_dtype:
-        pass
-
-    class torch_device:
         pass
 
 
@@ -651,20 +633,6 @@ def nan_to_num(
         raise TypeError(UNKNOWN_ARRAY_TYPE)
 
 
-def norm(array, axis=None):
-    """Compute the 2-norm (Frobenius norm for matrices) of the input array.
-
-    This calls the equivalent of ``np.linalg.norm(array, axis=axis)``, see this
-    function for more documentation.
-    """
-    if isinstance(array, TorchTensor):
-        return np.linalg.norm(array, axis=axis)
-    elif isinstance(array, np.ndarray):
-        return torch.linalg.norm(array, dim=axis)
-    else:
-        raise TypeError(UNKNOWN_ARRAY_TYPE)
-
-
 def ones_like(array, shape: Optional[List[int]] = None, requires_grad: bool = False):
     """
     Create an array filled with ones, with the given ``shape``, and similar
@@ -751,7 +719,7 @@ def scatter_last_dim(array, index: int, value):
         index = torch.tensor([index]).to(device=array.device)
         dim = array.ndim - 1
         size = [s for s in array.shape[:-1]] + [-1]
-        return array.scatter(dim, index.unsqueeze(0).expand(size), value)
+        return array.scatter(dim, index.unsqueeze(0).expand(size), value.unsqueeze(-1))
     elif isinstance(array, np.ndarray):
         array[..., index] = value
         return array
@@ -780,7 +748,7 @@ def slice_last_dim(array, index: Union[int, TorchTensor]):
     """Equivalent to array[..., index]"""
     if isinstance(array, TorchTensor):
         if isinstance(index, int):
-            index = torch.tensor([index]).to(device=array.device)
+            return array[..., index]
         return array.index_select(-1, torch.as_tensor(index))
     elif isinstance(array, np.ndarray):
         return np.take(array, index, axis=-1)
@@ -863,61 +831,10 @@ def take(array, indices, axis: int):
 def make_like(array, like):
     """Transform ``array`` to use the same backend/dtype/device as ``like``"""
     if isinstance(like, TorchTensor):
-        return to(array, backend="torch", dtype=like.dtype, device=like.device)
-    if isinstance(like, np.ndarray):
-        return to(array, backend="numpy", dtype=like.dtype, device="cpu")
+        return array.to(dtype=like.dtype, device=like.device)
+    elif isinstance(like, np.ndarray):
+        return np.asarray(array, dtype=like.dtype)
     else:
-        raise TypeError(UNKNOWN_ARRAY_TYPE)
-
-
-def to(
-    array,
-    backend: Optional[str] = None,
-    dtype: Optional[torch_dtype] = None,
-    device: Optional[Union[str, torch_device]] = None,
-):
-    """Convert the array to the specified backend."""
-
-    # Convert torch Tensor
-    if isinstance(array, TorchTensor):
-        if backend is None:  # Infer the target backend
-            backend = "torch"
-        if dtype is None:
-            dtype = array.dtype
-        if device is None:
-            device = array.device
-        if isinstance(device, str):
-            device = torch.device(device)
-
-        # Perform the conversion
-        if backend == "torch":
-            return array.to(dtype=dtype).to(device=device)
-
-        elif backend == "numpy":
-            if torch_jit_is_scripting():
-                raise ValueError("cannot call numpy conversion when torch-scripting")
-            else:
-                return array.detach().cpu().numpy()
-
-        else:
-            raise ValueError(f"Unknown backend: {backend}")
-
-    # Convert numpy array
-    elif isinstance(array, np.ndarray):
-        if backend is None:  # Infer the target backend
-            backend = "numpy"
-
-        # Perform the conversion
-        if backend == "numpy":
-            return np.array(array, dtype=dtype)
-
-        elif backend == "torch":
-            return torch.tensor(array, dtype=dtype, device=device)
-        else:
-            raise ValueError(f"Unknown backend: {backend}")
-
-    else:
-        # Only numpy and torch arrays currently supported
         raise TypeError(UNKNOWN_ARRAY_TYPE)
 
 

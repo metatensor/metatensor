@@ -9,7 +9,6 @@
 #
 # Any change to this file MUST be also be made to `metatensor/torch/learn.py`.
 
-import re
 import warnings
 
 import metatensor
@@ -31,16 +30,6 @@ TensorMap = metatensor.TensorMap
 
 def torch_jit_is_scripting():
     return False
-
-
-_VERSION_REGEX = re.compile(r"(\d+)\.(\d+)\.*.")
-
-
-def _version_at_least(version, expected):
-    version = tuple(map(int, _VERSION_REGEX.match(version).groups()))
-    expected = tuple(map(int, _VERSION_REGEX.match(expected).groups()))
-
-    return version >= expected
 
 
 # Warning: this function (as all functions in this module) is part of the public API of

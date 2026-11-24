@@ -221,13 +221,12 @@ def _reduce_over_properties_block(
                 if reduction == "var":
                     for i, _ in enumerate(new_gradient_properties):
                         shape = (-1,) + (1,) * (gradient_values_result.ndim - 2)
+                        mean = _dispatch.slice_last_dim(values_mean, i)
+                        mean = mean[sample_indices].reshape(shape)
+
+                        gradient_i = _dispatch.slice_last_dim(gradient_values_result, i)
                         gradient_values_result = _dispatch.scatter_last_dim(
-                            gradient_values_result,
-                            i,
-                            _dispatch.slice_last_dim(gradient_values_result, i)
-                            * _dispatch.slice_last_dim(values_mean, i)[
-                                sample_indices
-                            ].reshape(shape),
+                            gradient_values_result, i, gradient_i * mean
                         )
                     gradient_values_result = 2 * (
                         values_grad_result - gradient_values_result
@@ -235,46 +234,28 @@ def _reduce_over_properties_block(
                 else:  # std
                     for i, _ in enumerate(new_gradient_properties):
                         shape = (-1,) + (1,) * (gradient_values_result.ndim - 2)
+                        mean = _dispatch.slice_last_dim(values_mean, i)
+                        mean = mean[sample_indices].reshape(shape)
+                        std = _dispatch.slice_last_dim(values_result, i)
+                        std = std[sample_indices].reshape(shape)
+
+                        values_grad_i = _dispatch.slice_last_dim(values_grad_result, i)
+                        gradient_i = _dispatch.slice_last_dim(gradient_values_result, i)
+                        numerator = values_grad_i - gradient_i * mean
+
                         if torch_jit_is_scripting():
-                            gradient_values_result = _dispatch.scatter_last_dim(
-                                gradient_values_result,
-                                i,
-                                _dispatch.slice_last_dim(gradient_values_result, i)
-                                * _dispatch.slice_last_dim(values_mean, i)[
-                                    sample_indices
-                                ].reshape(shape)
-                                / _dispatch.slice_last_dim(values_result, i)[
-                                    sample_indices
-                                ].reshape(shape),
-                            )
+                            gradient_i = numerator / std
                         else:
-                            # no need to be torchscript compatible, let's keep it simple
-                            # only numpy raise a warning for division by zero
+                            # numpy raises a warning for division by zero, the
+                            # corresponding values are set to 0 below
                             with np.errstate(divide="ignore", invalid="ignore"):
-                                gradient_values_result[..., i] = (
-                                    values_grad_result[..., i]
-                                    - (
-                                        gradient_values_result[..., i]
-                                        * values_mean[..., i][sample_indices].reshape(
-                                            shape
-                                        )
-                                    )
-                                ) / values_result[..., i][sample_indices].reshape(shape)
-                        gradient_values_result = _dispatch.scatter_last_dim(
-                            gradient_values_result,
-                            i,
-                            _dispatch.nan_to_num(
-                                _dispatch.slice_last_dim(gradient_values_result, i),
-                                nan=0.0,
-                                posinf=0.0,
-                                neginf=0.0,
-                            ),
+                                gradient_i = numerator / std
+
+                        gradient_i = _dispatch.nan_to_num(
+                            gradient_i, nan=0.0, posinf=0.0, neginf=0.0
                         )
-                        gradient_values_result[..., i] = _dispatch.nan_to_num(
-                            gradient_values_result[..., i],
-                            nan=0.0,
-                            posinf=0.0,
-                            neginf=0.0,
+                        gradient_values_result = _dispatch.scatter_last_dim(
+                            gradient_values_result, i, gradient_i
                         )
 
         # no check for the len of the gradient sample is needed because there
