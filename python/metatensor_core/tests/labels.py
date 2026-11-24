@@ -1,3 +1,4 @@
+import copy
 import os
 import weakref
 
@@ -518,6 +519,23 @@ def test_equal_non_contiguous():
     labels_non_contiguous = Labels(names=["a", "b"], values=values_non_contiguous)
     labels_contiguous = Labels(names=["a", "b"], values=values_contiguous)
     assert labels_contiguous == labels_non_contiguous
+
+
+@pytest.mark.parametrize("array_backend", ["numpy", "torch"])
+def test_copy(array_backend):
+    for copy_fn in [copy.copy, copy.deepcopy]:
+        labels = Labels.range("a", 3, array_backend=array_backend)
+        copied = copy_fn(labels)
+
+        assert copied is not labels
+        assert copied == labels
+        assert copied._array_backend == array_backend
+        assert type(copied.values) is type(labels.values)
+
+        # labels are immutable, so the copy shares the same data with a reference
+        # count increase. The copy should still be usable after the original is freed
+        del labels
+        assert copied == Labels.range("a", 3)
 
 
 def test_ownership_transfer():

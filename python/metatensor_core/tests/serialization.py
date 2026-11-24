@@ -540,6 +540,79 @@ def test_save_labels_buffer(labels):
 
 
 @pytest.mark.parametrize("protocol", PICKLE_PROTOCOLS)
+def test_pickle_block(protocol, block):
+    assert len(block.gradients_list()) != 0
+
+    loaded = pickle.loads(pickle.dumps(block, protocol=protocol))
+    assert isinstance(loaded, TensorBlock)
+    assert isinstance(loaded.values, np.ndarray)
+
+    # serialization is deterministic, so this checks that all data is the same
+    assert bytes(loaded.save_buffer()) == bytes(block.save_buffer())
+
+
+LOAD_FUNCTIONS = {
+    "labels": (mts.load_labels, mts.io.load_labels_custom_array),
+    "block": (mts.load_block, mts.io.load_block_custom_array),
+    "tensor": (mts.load, mts.io.load_custom_array),
+}
+
+
+@pytest.mark.parametrize("kind", ["labels", "block", "tensor"])
+def test_save_load_path(tmp_path, kind, request):
+    data = request.getfixturevalue(kind)
+    load, load_custom_array = LOAD_FUNCTIONS[kind]
+
+    for path in [tmp_path / "data", str(tmp_path / "data-str")]:
+        name = os.path.basename(path)
+        message = f"adding '.mts' extension, the file will be saved at '.*{name}.mts'"
+        with pytest.warns(UserWarning, match=message):
+            mts.save(path, data)
+
+    for path in [tmp_path / "data.mts", tmp_path / "data-str.mts"]:
+        loaded = load(path)
+        assert bytes(loaded.save_buffer()) == bytes(data.save_buffer())
+
+        loaded = load_custom_array(path, mts.io.create_numpy_array)
+        assert bytes(loaded.save_buffer()) == bytes(data.save_buffer())
+
+
+@pytest.mark.parametrize("kind", ["labels", "block", "tensor"])
+def test_save_load_file_object(tmp_path, kind, request):
+    data = request.getfixturevalue(kind)
+    load, _ = LOAD_FUNCTIONS[kind]
+
+    path = tmp_path / "data.mts"
+    with open(path, "wb") as fd:
+        mts.save(fd, data)
+
+    # the file contains the same data as `save_buffer`
+    with open(path, "rb") as fd:
+        assert fd.read() == bytes(data.save_buffer())
+
+    with open(path, "rb") as fd:
+        loaded = load(fd)
+
+    assert bytes(loaded.save_buffer()) == bytes(data.save_buffer())
+
+
+def test_save_numpy_torch_arrays(block):
+    """Save a block with torch arrays with the numpy code path (use_numpy=True)"""
+    torch = pytest.importorskip("torch")
+
+    torch_block = block.to(array_backend="torch")
+    assert isinstance(torch_block.values, torch.Tensor)
+
+    buffer = io.BytesIO()
+    mts.save(buffer, torch_block, use_numpy=True)
+
+    buffer.seek(0)
+    loaded = mts.load_block(buffer, use_numpy=True)
+    assert isinstance(loaded.values, np.ndarray)
+    assert bytes(loaded.save_buffer()) == bytes(block.save_buffer())
+
+
+@pytest.mark.parametrize("protocol", PICKLE_PROTOCOLS)
 def test_pickle_labels(protocol, tmpdir, labels):
     """
     Checks that pickling and unpickling Labels results in the same Labels
