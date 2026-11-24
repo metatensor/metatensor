@@ -84,6 +84,8 @@ def load_labels_custom_array(
         :py:func:`metatensor.io.create_torch_array`. See :ref:`python-api-array-backend`
         for more information.
     """
+    array_backend = array_backend_for_create_array(create_array, array_backend)
+
     lib = _get_library()
 
     if isinstance(path, str):
@@ -95,9 +97,7 @@ def load_labels_custom_array(
         path, mts_create_array_callback_t(create_array)
     )
     check_pointer(ptr)
-    return Labels.unsafe_from_ptr(
-        ptr, array_backend=array_backend_for_create_array(create_array, array_backend)
-    )
+    return Labels.unsafe_from_ptr(ptr, array_backend=array_backend)
 
 
 def load_labels_buffer_custom_array(
@@ -122,6 +122,8 @@ def load_labels_buffer_custom_array(
         :py:func:`metatensor.io.create_torch_array`. See :ref:`python-api-array-backend`
         for more information.
     """
+    array_backend = array_backend_for_create_array(create_array, array_backend)
+
     lib = _get_library()
 
     array = np.frombuffer(buffer, dtype=np.uint8)
@@ -132,9 +134,7 @@ def load_labels_buffer_custom_array(
     )
     check_pointer(ptr)
 
-    return Labels.unsafe_from_ptr(
-        ptr, array_backend=array_backend_for_create_array(create_array, array_backend)
-    )
+    return Labels.unsafe_from_ptr(ptr, array_backend=array_backend)
 
 
 def save_labels(
