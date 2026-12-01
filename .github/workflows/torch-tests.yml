@@ -69,7 +69,7 @@ jobs:
 
       # we get torch from pip to run the C++ test
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: "3.11"
           enable-cache: true
