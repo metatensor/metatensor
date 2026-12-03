@@ -79,6 +79,10 @@ fn main() {
 
     println!("cargo:rustc-link-search=native={}", lib_install_dir.display());
 
+    // export the installation prefix to crates depending on metatensor-sys,
+    // as the `DEP_METATENSOR_DIR` environment variable in their build script.
+    println!("cargo::metadata=dir={}", install_dir.display());
+
     if cfg!(all(target_os = "windows", not(feature="static"))) {
         // on windows, the DLL is installed in <prefix>/bin, while the link
         // library (.dll.lib) is installed in in <prefix>/lib. We need

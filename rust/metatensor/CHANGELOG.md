@@ -16,6 +16,12 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Removed
 -->
 
+### Added
+
+- `metatensor-sys` now sets `links = "metatensor"` in its manifest, and exports
+  the installation prefix of metatensor-core to the build scripts of dependent
+  crates as `DEP_METATENSOR_DIR`.
+
 ## [Version 0.5.2](https://github.com/metatensor/metatensor/releases/tag/metatensor-rust-v0.5.2) - 2026-11-24
 
 ### Added
