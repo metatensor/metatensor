@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 import metatensor as mts
-from metatensor import Labels, TensorBlock, TensorMap
+from metatensor import Labels
 
 
 torch = pytest.importorskip("torch")
@@ -14,6 +14,7 @@ from metatensor.learn.nn import EquivariantLinear, Linear  # noqa: E402
 from ._rotation_utils import WignerDReal  # noqa: E402
 from ._tests_utils import (  # noqa: E402
     check_labels_state_dict,
+    equivariant_tensor_map,
     random_single_block_no_components_tensor_map,
 )
 
@@ -40,35 +41,7 @@ def single_block_tensor():
 
 @pytest.fixture
 def equivariant_tensor():
-    # Define a dummy invariant TensorBlock
-    block_1 = TensorBlock(
-        values=torch.randn(2, 1, 3, dtype=torch.float64),
-        samples=Labels(
-            ["system", "atom"],
-            torch.tensor([[0, 0], [0, 1]]),
-        ),
-        components=[Labels(["o3_mu"], torch.tensor([[0]]))],
-        properties=Labels(["properties"], torch.tensor([[0], [1], [2]])),
-    )
-
-    # Define a dummy covariant TensorBlock
-    block_2 = TensorBlock(
-        values=torch.randn(2, 3, 3, dtype=torch.float64),
-        samples=Labels(
-            ["system", "atom"],
-            torch.tensor([[0, 0], [0, 1]]),
-        ),
-        components=[Labels(["o3_mu"], torch.tensor([[-1], [0], [1]]))],
-        properties=Labels(["properties"], torch.tensor([[3], [4], [5]])),
-    )
-
-    # Create a TensorMap containing the dummy TensorBlocks
-    keys = Labels(
-        names=["o3_lambda", "o3_sigma"],
-        values=torch.tensor([[0, 1], [1, 1]]),
-    )
-
-    return TensorMap(keys, [block_1, block_2])
+    return equivariant_tensor_map()
 
 
 @pytest.mark.parametrize("bias", [True, False])
@@ -224,3 +197,63 @@ def test_state_dict_structure():
     assert set(state_dict["_extra_state"].keys()) == set()
     assert set(state_dict["module_map._extra_state"].keys()) == {"_in_keys"}
     check_labels_state_dict(state_dict["module_map._extra_state"]["_in_keys"])
+
+
+def test_linear(single_block_tensor):
+    module = Linear(in_keys=single_block_tensor.keys, in_features=2, out_features=3)
+    output = module(single_block_tensor)
+
+    linear = module.module_map.module_list[0]
+    block = single_block_tensor.block(0)
+    assert torch.allclose(output.block(0).values, linear(block.values))
+    for parameter, gradient in block.gradients():
+        output_gradient = output.block(0).gradient(parameter)
+        assert torch.allclose(output_gradient.values, linear(gradient.values))
+
+
+@pytest.mark.parametrize("cls", [Linear, EquivariantLinear])
+def test_out_features_from_out_properties(equivariant_tensor, cls):
+    out_properties = [
+        Labels(["out"], torch.tensor([[0], [1], [2], [3]])),
+        Labels(["out"], torch.tensor([[0], [1]])),
+    ]
+    module = cls(
+        in_keys=equivariant_tensor.keys,
+        in_features=3,
+        out_properties=out_properties,
+        dtype=torch.float64,
+    )
+    output = module(equivariant_tensor)
+    assert output.block(0).properties == out_properties[0]
+    assert output.block(1).properties == out_properties[1]
+    assert output.block(0).values.shape == (2, 1, 4)
+    assert output.block(1).values.shape == (2, 3, 2)
+
+    message = "If `out_features` is not provided, `out_properties` must be provided."
+    with pytest.raises(ValueError, match=message):
+        cls(in_keys=equivariant_tensor.keys, in_features=3)
+
+
+def test_parameters_validation(equivariant_tensor):
+    keys = equivariant_tensor.keys
+
+    message = (
+        "`in_features` must have same length as `in_keys`, but "
+        "len\\(in_features\\) != len\\(in_keys\\) \\[3 != 2\\]"
+    )
+    with pytest.raises(ValueError, match=message):
+        Linear(in_keys=keys, in_features=[3, 3, 3], out_features=3)
+
+    message = (
+        "`in_features` must be of type <class 'int'> or List of <class 'int'>, "
+        "but not <class 'float'>."
+    )
+    with pytest.raises(TypeError, match=message):
+        Linear(in_keys=keys, in_features=[3, 3.0], out_features=3)
+
+    message = (
+        "`in_features` must be type <class 'int'> or List of <class 'int'>, "
+        "but not <class 'str'>."
+    )
+    with pytest.raises(TypeError, match=message):
+        Linear(in_keys=keys, in_features="3", out_features=3)

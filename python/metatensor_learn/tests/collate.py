@@ -247,3 +247,21 @@ def test_group_and_join_tensormaps_different_keys_union():
         ],
     )
     assert mts.equal(batch.y, target_tensor)
+
+
+def test_group_and_join_some_fields():
+    """
+    Tests that only the fields in `fields_to_join` are joined by `group_and_join`
+    """
+    dset = Dataset(
+        x=[torch.ones(1, 2) * i for i in range(10)],
+        y=[torch.ones(1, 2) * i for i in range(10)],
+    )
+    batch_idxs = [0, 4, 5]
+    batch = group_and_join([dset[i] for i in batch_idxs], fields_to_join=["x"])
+
+    assert torch.equal(batch.x, torch.vstack([dset[i].x for i in batch_idxs]))
+    assert isinstance(batch.y, tuple)
+    assert len(batch.y) == 3
+    for i, y in zip(batch_idxs, batch.y, strict=True):
+        assert torch.equal(y, dset[i].y)

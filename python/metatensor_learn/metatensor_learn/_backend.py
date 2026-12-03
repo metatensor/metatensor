@@ -28,10 +28,6 @@ TensorBlock = metatensor.TensorBlock
 TensorMap = metatensor.TensorMap
 
 
-def torch_jit_is_scripting():
-    return False
-
-
 # Warning: this function (as all functions in this module) is part of the public API of
 # metatensor-learn, updating it means that new versions of metatensor-torch will not be
 # able to work with old versions of metatensor-learn, so any update should be treated as

@@ -34,7 +34,6 @@ backend_module.__dict__["Labels"] = Labels
 backend_module.__dict__["LabelsEntry"] = LabelsEntry
 backend_module.__dict__["TensorBlock"] = TensorBlock
 backend_module.__dict__["TensorMap"] = TensorMap
-backend_module.__dict__["torch_jit_is_scripting"] = torch.jit.is_scripting
 
 
 def isinstance_metatensor(value: Union[Labels, TensorBlock, TensorMap], typename: str):
