@@ -1,3 +1,4 @@
+import copy
 import os
 import weakref
 
@@ -73,6 +74,66 @@ def test_wrong_types():
     msg = "Labels values must be convertible to integers"
     with pytest.raises(TypeError, match=msg):
         Labels(names=["a", "b"], values=np.array([[0, 0]], dtype=np.float64))
+
+    msg = (
+        "`values` must be a numpy ndarray, torch tensor, or mts_array_t, "
+        "got <class 'list'>"
+    )
+    with pytest.raises(ValueError, match=msg):
+        Labels(names=["a", "b"], values=[[0, 0]])
+
+    msg = "Labels names must be a sequence of strings, got <class 'int'> instead"
+    with pytest.raises(TypeError, match=msg):
+        Labels(names=3, values=np.array([[0]]))
+
+    # torch tensors
+    msg = "Labels values can not require gradients"
+    with pytest.raises(ValueError, match=msg):
+        Labels(names=["a"], values=torch.tensor([[0.0]], requires_grad=True))
+
+    msg = "Labels values must be of integer dtype"
+    with pytest.raises(TypeError, match=msg):
+        Labels(names=["a"], values=torch.tensor([[0.0]]))
+
+    # raw mts_array_t
+    mts_array = metatensor._data.create_mts_array(np.array([[0]], dtype=np.int64))
+    msg = "Labels values must be of dtype int32"
+    with pytest.raises(TypeError, match=msg):
+        Labels(names=["a"], values=mts_array)
+    mts_array.destroy(mts_array.ptr)
+
+
+@pytest.mark.parametrize("array_backend", ["numpy", "torch", "mts_array_t"])
+def test_wrong_shape(array_backend):
+    values_1d = np.array([0, 1], dtype=np.int32)
+    values_2d = np.array([[0]], dtype=np.int32)
+    if array_backend == "torch":
+        values_1d = torch.tensor(values_1d)
+        values_2d = torch.tensor(values_2d)
+    elif array_backend == "mts_array_t":
+        values_1d = metatensor._data.create_mts_array(values_1d)
+        values_2d = metatensor._data.create_mts_array(values_2d)
+
+    msg = "`values` must be a 2D array"
+    with pytest.raises(ValueError, match=msg):
+        Labels(names=["a"], values=values_1d)
+
+    msg = "`names` must have an entry for each column of the `values` array"
+    with pytest.raises(ValueError, match=msg):
+        Labels(names=["a", "b"], values=values_2d)
+
+    if array_backend == "mts_array_t":
+        values_1d.destroy(values_1d.ptr)
+        values_2d.destroy(values_2d.ptr)
+
+
+def test_entry_wrong_values():
+    msg = "LabelsEntry values must be a 1-dimensional array of 32-bit integers"
+    with pytest.raises(ValueError, match=msg):
+        metatensor.LabelsEntry(["a"], np.array([[0]], dtype=np.int32))
+
+    with pytest.raises(ValueError, match=msg):
+        metatensor.LabelsEntry(["a"], np.array([0], dtype=np.int64))
 
 
 def test_position():
@@ -284,6 +345,12 @@ def test_indexing():
     with pytest.raises(ValueError, match=message):
         labels["cc"]
 
+    message = (
+        "Labels can only be indexed by a single string or integer, got <class 'int'>"
+    )
+    with pytest.raises(TypeError, match=message):
+        labels.column(0)
+
     # indexing entry with integer
     entry = labels[0]
     assert entry[0] == 1
@@ -302,6 +369,10 @@ def test_indexing():
     message = "can only index LabelsEntry with str or int, got <class 'list'>"
     with pytest.raises(TypeError, match=message):
         entry[["a", "b"]]
+
+    message = "'cc' not found in the dimensions of these Labels"
+    with pytest.raises(ValueError, match=message):
+        entry["cc"]
 
 
 def test_iter():
@@ -336,6 +407,14 @@ def test_eq():
     assert labels_1[0] != labels_3[0]
     assert labels_1[0] != labels_4[0]
     assert labels_1[1] == labels_3[1]
+
+    message = "can only compare between Labels for equality, got <class 'int'>"
+    with pytest.raises(TypeError, match=message):
+        _ = labels_1 == 3
+
+    message = "can only compare between LabelsEntry for equality, got <class 'int'>"
+    with pytest.raises(TypeError, match=message):
+        _ = labels_1[0] == 3
 
 
 def test_union():
@@ -440,6 +519,23 @@ def test_equal_non_contiguous():
     labels_non_contiguous = Labels(names=["a", "b"], values=values_non_contiguous)
     labels_contiguous = Labels(names=["a", "b"], values=values_contiguous)
     assert labels_contiguous == labels_non_contiguous
+
+
+@pytest.mark.parametrize("array_backend", ["numpy", "torch"])
+def test_copy(array_backend):
+    for copy_fn in [copy.copy, copy.deepcopy]:
+        labels = Labels.range("a", 3, array_backend=array_backend)
+        copied = copy_fn(labels)
+
+        assert copied is not labels
+        assert copied == labels
+        assert copied._array_backend == array_backend
+        assert type(copied.values) is type(labels.values)
+
+        # labels are immutable, so the copy shares the same data with a reference
+        # count increase. The copy should still be usable after the original is freed
+        del labels
+        assert copied == Labels.range("a", 3)
 
 
 def test_ownership_transfer():
@@ -591,3 +687,14 @@ def test_array_backend():
     message = "invalid array_backend 'dlpack', expected one of 'numpy', 'torch'"
     with pytest.raises(ValueError, match=message):
         metatensor.Labels.empty("a", array_backend="dlpack")
+
+
+def test_to():
+    labels = Labels.range("a", 3)
+
+    message = "Labels values must be int32, `dtype` can not be changed"
+    with pytest.raises(ValueError, match=message):
+        labels.to(np.int64)
+
+    with pytest.raises(ValueError, match=message):
+        labels.to(dtype=torch.int32)

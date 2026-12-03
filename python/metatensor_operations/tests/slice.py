@@ -666,3 +666,17 @@ def test_slice_block_errors(tensor):
             axis="samples",
             selection=np.array([[1], [2]]),
         )
+
+
+def test_slice_invalid_metadata(tensor):
+    message = "``axis``: foo is not known as a slicing axis"
+    with pytest.raises(ValueError, match=message):
+        mts.slice(tensor, axis="foo", selection=Labels.range("atom", 2))
+
+    message = "invalid sample name 'foo' which is not part of the input"
+    with pytest.raises(ValueError, match=message):
+        mts.slice(tensor, axis="samples", selection=Labels.range("foo", 2))
+
+    message = "invalid property name 'foo' which is not part of the input"
+    with pytest.raises(ValueError, match=message):
+        mts.slice(tensor, axis="properties", selection=Labels.range("foo", 2))

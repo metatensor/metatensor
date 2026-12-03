@@ -71,7 +71,7 @@ jobs:
 
       # Build the instrumented Rust workspace and run Rust + C++ tests via
       # cargo-llvm-cov. This produces an instrumented libmetatensor.so installed
-      # at target/llvm-cov-target/tmp/cxx-install/deps/metatensor-core/usr/.
+      # at target/llvm-cov-target/tmp/cxx-install/cmake-find-package/deps/metatensor-core/usr/.
       # Use --no-report so we can merge in Python-side profraw before reporting.
       # Exclude metatensor-python: its run_python_tests integration test shells
       # out to `tox`, which builds and caches a metatensor-core wheel in
@@ -107,7 +107,7 @@ jobs:
           # Redirect Python profraw there so cargo llvm-cov report merges them.
           PYTHON_PROFILE_FILE="${{ github.workspace }}/target/llvm-cov-target/python-%p-%32m.profraw"
           echo "LLVM_PROFILE_FILE=$PYTHON_PROFILE_FILE" >> $GITHUB_ENV
-          echo "MTS_INSTRUMENTED_PREFIX=${{ github.workspace }}/target/llvm-cov-target/tmp/cxx-install/deps/metatensor-core/usr" >> $GITHUB_ENV
+          echo "MTS_INSTRUMENTED_PREFIX=${{ github.workspace }}/target/llvm-cov-target/tmp/cxx-install/cmake-find-package/deps/metatensor-core/usr" >> $GITHUB_ENV
 
       # Run Python tests with the INSTRUMENTED metatensor-core library so
       # profraw files capturing Python -> Rust C API coverage land in
@@ -131,6 +131,13 @@ jobs:
           # was produced by the Python test runs.
           echo "=== _external.py in each test env ==="
           find .tox -name '_external.py' -path '*/site-packages/metatensor/*' -print -exec cat {} \;
+          # fail if any test env is not using the instrumented library, since
+          # this would silently drop Python-exercised Rust coverage
+          external=$(find .tox -name '_external.py' -path '*/site-packages/metatensor/*')
+          if [[ -z "$external" ]] || grep -L "$MTS_INSTRUMENTED_PREFIX" $external | grep .; then
+            echo "::error::some test environments are not using the instrumented metatensor-core library"
+            exit 1
+          fi
           echo "=== python-*.profraw files ==="
           ls -la target/llvm-cov-target/python-*.profraw 2>&1 | head -20
           echo "=== all profraw count ==="

@@ -365,3 +365,43 @@ def test_finite_difference_property_join():
         rng.manual_seed(123456)
         array = torch.rand(55, 3, dtype=torch.float64, generator=rng)
         _gradcheck.check_finite_differences(function, array, parameter="g")
+
+
+@pytest.mark.parametrize("axis", ["samples", "properties"])
+def test_join_blocks(tensor, axis):
+    block = tensor.block(0)
+    assert mts.join_blocks([block], axis=axis) is block
+
+    joined = mts.join_blocks([block, block], axis=axis, add_dimension="tensor")
+    expected = mts.join([tensor, tensor], axis=axis, add_dimension="tensor")
+    mts.equal_block_raise(joined, expected.block(0))
+
+
+def test_join_blocks_errors(tensor):
+    block = tensor.block(0)
+
+    message = "`blocks` must be a list or a tuple, not <class 'metatensor.TensorBlock'>"
+    with pytest.raises(TypeError, match=message):
+        mts.join_blocks(block, axis="samples")
+
+    message = (
+        "`blocks` elements must be metatensor TensorBlock, "
+        "not <class 'metatensor.TensorMap'>"
+    )
+    with pytest.raises(TypeError, match=message):
+        mts.join_blocks([tensor], axis="samples")
+
+    message = "provide at least one `TensorBlock` for joining"
+    with pytest.raises(ValueError, match=message):
+        mts.join_blocks([], axis="samples")
+
+    message = (
+        "Only `'properties'` or `'samples'` are valid values for the `axis` parameter"
+    )
+    with pytest.raises(ValueError, match=message):
+        mts.join_blocks([block, block], axis="foo")
+
+    renamed = mts.rename_dimension(tensor, "samples", "atom", "foo").block(0)
+    message = "Different blocks have different sample names in `join_blocks`"
+    with pytest.raises(ValueError, match=message):
+        mts.join_blocks([block, renamed], axis="samples")

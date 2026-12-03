@@ -350,3 +350,59 @@ def test_dataset_non_ident_names():
         "__underscore": 4,
         "class": -3,
     }
+
+
+def test_dataset_invalid_fields():
+    message = "Data field a must be a list of the same type"
+    with pytest.raises(TypeError, match=message):
+        Dataset(a=[1, "2", 3])
+
+    message = "Data field must be a List or Callable, not <class 'int'>"
+    with pytest.raises(TypeError, match=message):
+        Dataset(a=3, size=1)
+
+    message = (
+        "If passing all data fields as callables, argument 'size' must also be "
+        "provided."
+    )
+    with pytest.raises(ValueError, match=message):
+        Dataset(a=lambda i: i)
+
+
+def test_dataset_sample_id_error():
+    message = (
+        "Keyword argument 'sample_id' is not accepted by Dataset. For an indexed "
+        "dataset, use the IndexedDataset class instead."
+    )
+    with pytest.raises(ValueError, match=message):
+        Dataset(a=[1, 2, 3], sample_id=[1, 2, 3])
+
+    message = (
+        "'sample_id' is not accepted by Dataset. For an indexed dataset, use the "
+        "IndexedDataset class instead."
+    )
+    with pytest.raises(ValueError, match=message):
+        Dataset.from_dict({"a": [1, 2, 3], "sample_id": [1, 2, 3]})
+
+
+def test_indexed_dataset_size_error():
+    message = (
+        "Keyword argument 'size' is not accepted by IndexedDataset. For a dataset "
+        "defined on size rather than explicit sample IDs, use the Dataset class "
+        "instead."
+    )
+    with pytest.raises(ValueError, match=message):
+        IndexedDataset(a=[1, 2, 3], sample_id=[1, 2, 3], size=3)
+
+    message = (
+        "'size' is not accepted by IndexedDataset. For a dataset defined on size "
+        "rather than explicit sample IDs, use the Dataset class instead."
+    )
+    with pytest.raises(ValueError, match=message):
+        IndexedDataset.from_dict({"a": [1, 2, 3], "size": 3}, sample_id=[1, 2, 3])
+
+
+def test_indexed_dataset_from_dict_nonunique_sample_id():
+    message = "Sample IDs must be unique, found some duplicate"
+    with pytest.raises(ValueError, match=message):
+        IndexedDataset.from_dict({"a": [1, 2, 3]}, sample_id=["a", "b", "a"])

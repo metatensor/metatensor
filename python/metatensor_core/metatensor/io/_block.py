@@ -109,6 +109,7 @@ def load_block_custom_array(
         :py:func:`metatensor.io.create_torch_array`. See :ref:`python-api-array-backend`
         for more information.
     """
+    array_backend = array_backend_for_create_array(create_array, array_backend)
 
     lib = _get_library()
 
@@ -119,9 +120,7 @@ def load_block_custom_array(
 
     ptr = lib.mts_block_load(path, mts_create_array_callback_t(create_array))
     check_pointer(ptr)
-    return TensorBlock.unsafe_from_ptr(
-        ptr, array_backend=array_backend_for_create_array(create_array, array_backend)
-    )
+    return TensorBlock.unsafe_from_ptr(ptr, array_backend=array_backend)
 
 
 def load_block_buffer_custom_array(
@@ -148,6 +147,7 @@ def load_block_buffer_custom_array(
         :py:func:`metatensor.io.create_torch_array`. See :ref:`python-api-array-backend`
         for more information.
     """
+    array_backend = array_backend_for_create_array(create_array, array_backend)
 
     lib = _get_library()
 
@@ -158,9 +158,7 @@ def load_block_buffer_custom_array(
         mts_create_array_callback_t(create_array),
     )
     check_pointer(ptr)
-    return TensorBlock.unsafe_from_ptr(
-        ptr, array_backend=array_backend_for_create_array(create_array, array_backend)
-    )
+    return TensorBlock.unsafe_from_ptr(ptr, array_backend=array_backend)
 
 
 def save_block(

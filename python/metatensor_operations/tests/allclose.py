@@ -331,3 +331,20 @@ def test_self_allclose_exceptions_gradient():
     )
     with pytest.raises(NotEqualError, match=message):
         mts.allclose_block_raise(block_5, block_4)
+
+
+def test_allclose_different_keys():
+    tensor = mts.load(os.path.join(DATA_ROOT, "qm7-power-spectrum.mts"))
+
+    # same number of keys, but different values
+    keys = Labels(tensor.keys.names, tensor.keys.values + 100)
+    other = TensorMap(keys, [block.copy() for block in tensor])
+
+    assert not mts.allclose(tensor, other)
+
+    message = (
+        "the tensor maps have different keys: "
+        "inputs to 'allclose' should have the same keys"
+    )
+    with pytest.raises(NotEqualError, match=message):
+        mts.allclose_raise(tensor, other)
