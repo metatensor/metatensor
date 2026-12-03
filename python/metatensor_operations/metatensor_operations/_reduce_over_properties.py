@@ -43,15 +43,11 @@ def _reduce_over_properties_block(
 
     block_properties = block.properties
 
-    remaining_properties = None
-    if remaining_properties is None:
-        remaining_property_names: List[str] = []
-        for p_name in block_properties.names:
-            if p_name in property_names_list:
-                continue
-            remaining_property_names.append(p_name)
-    else:
-        remaining_property_names = remaining_properties
+    remaining_property_names: List[str] = []
+    for p_name in block_properties.names:
+        if p_name in property_names_list:
+            continue
+        remaining_property_names.append(p_name)
 
     for sample in remaining_property_names:
         assert sample in block_properties.names

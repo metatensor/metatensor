@@ -350,3 +350,24 @@ def test_insert_dimension_wrong_size(tensor):
         values=0,
         index=0,
     )
+
+
+def test_insert_integer_value(tensor):
+    new_tensor = mts.insert_dimension(
+        tensor, axis="keys", index=0, name="foo", values=3
+    )
+    assert new_tensor.keys.names[0] == "foo"
+    assert_equal(new_tensor.keys.values[:, 0], np.full(len(tensor.keys), 3))
+
+    # inserting an integer in empty labels
+    block = TensorBlock(
+        values=np.zeros((0, 2)),
+        samples=Labels.empty("s"),
+        components=[],
+        properties=Labels.range("p", 2),
+    )
+    empty_tensor = TensorMap(Labels.range("key", 1), [block])
+    new_tensor = mts.insert_dimension(
+        empty_tensor, axis="samples", index=0, name="foo", values=3
+    )
+    assert new_tensor.block().samples == Labels.empty(["foo", "s"])

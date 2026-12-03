@@ -60,6 +60,28 @@ def test_self_lstsq_no_gradients():
     assert mts.allclose(Ydot, Y)
 
 
+def test_rcond_warning():
+    X = TensorBlock(
+        values=np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]),
+        samples=Labels.range("s", 3),
+        components=[],
+        properties=Labels.range("p", 2),
+    )
+    Y = TensorBlock(
+        values=np.array([[23.0], [53.0], [83.0]]),
+        samples=Labels.range("s", 3),
+        components=[],
+        properties=Labels.range("y", 1),
+    )
+    keys = Labels.range("key", 1)
+
+    message = "rcond is set to None, which will trigger the default behavior"
+    with pytest.warns(UserWarning, match=message):
+        w = mts.lstsq(TensorMap(keys, [X]), TensorMap(keys, [Y]), rcond=None)
+
+    assert np.allclose(w.block().values, np.array([[7.0, 8.0]]))
+
+
 def test_self_lstsq_gradients():
     x, x_grad, y, y_grad = get_value_linear_solve()
     block_X = TensorBlock(

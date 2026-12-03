@@ -407,3 +407,32 @@ def test_raise_error(tensor, tensor_sorted_ascending):
     )
     with pytest.raises(ValueError, match=error_message):
         mts.operations.sort(tensor, axes=[5])
+
+
+def test_sort_axes(tensor, tensor_sorted_ascending):
+    # sorting only the keys
+    sorted_keys = mts.sort(tensor, axes="keys")
+    assert sorted_keys.keys == tensor_sorted_ascending.keys
+    for key, block in sorted_keys.items():
+        mts.equal_block_raise(block, tensor.block(key))
+
+    # sorting keys and all other axes
+    axes = ["keys", "samples", "components", "properties"]
+    mts.allclose_raise(mts.sort(tensor, axes=axes), tensor_sorted_ascending)
+    # the list given by the user is not modified
+    assert axes == ["keys", "samples", "components", "properties"]
+
+    # sorting a single axis of a block
+    block = tensor.block(0)
+    sorted_block = mts.sort_block(block, axes="samples")
+    assert sorted_block.properties == block.properties
+    assert sorted_block.samples == Labels(["s"], np.array([[0], [2], [7]]))
+
+
+def test_axes_type_error(tensor):
+    message = "'axes' should be a string or list of strings, not <class 'int'>"
+    with pytest.raises(TypeError, match=message):
+        mts.sort(tensor, axes=3)
+
+    with pytest.raises(TypeError, match=message):
+        mts.sort_block(tensor.block(0), axes=3)
