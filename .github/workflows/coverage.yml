@@ -114,8 +114,15 @@ jobs:
       # cargo-llvm-cov's directory and get merged into rust_codecov.json below.
       # Without this, all the Rust code that Python tests exercise (a huge
       # fraction of the codebase) is invisible to the Rust coverage report.
+      #
+      # metatensor-torch is built from source by tox, and CMake picks the
+      # CXXFLAGS/LDFLAGS from the environment, so the C++ library is also
+      # instrumented, giving coverage for metatensor-torch/src from the Python
+      # tests.
       - name: collect Python coverage with instrumented library
         run: |
+          # Remove previous builds to make sure the code is built with the coverage flags
+          rm -rf python/metatensor_torch/build
           tox run \
             -e core-tests,operations-numpy-tests,operations-torch-tests,learn-numpy-tests,learn-torch-tests,torch-tests
         env:
@@ -123,6 +130,8 @@ jobs:
             UV_INDEX_STRATEGY: unsafe-best-match
             CMAKE_PREFIX_PATH: ${{ env.MTS_INSTRUMENTED_PREFIX }}
             METATENSOR_CORE_PYTHON_USE_EXTERNAL_LIB: "ON"
+            CXXFLAGS: -fprofile-instr-generate -fcoverage-mapping
+            LDFLAGS: -fprofile-instr-generate
 
       - name: verify Python tests used instrumented library
         run: |
@@ -138,6 +147,21 @@ jobs:
             echo "::error::some test environments are not using the instrumented metatensor-core library"
             exit 1
           fi
+          # same for metatensor-torch, which must be built with coverage
+          # instrumentation by tox
+          echo "=== libmetatensor_torch.so in each test env ==="
+          torch_libs=$(find .tox -name 'libmetatensor_torch.so' -path '*/site-packages/metatensor_torch/*' -type f)
+          echo "$torch_libs"
+          if [[ -z "$torch_libs" ]]; then
+            echo "::error::could not find libmetatensor_torch.so in the test environments"
+            exit 1
+          fi
+          for lib in $torch_libs; do
+            if ! readelf -S -W "$lib" | grep -q __llvm_covfun; then
+              echo "::error::$lib is not instrumented for coverage"
+              exit 1
+            fi
+          done
           echo "=== python-*.profraw files ==="
           ls -la target/llvm-cov-target/python-*.profraw 2>&1 | head -20
           echo "=== all profraw count ==="
@@ -155,15 +179,15 @@ jobs:
             --include-ffi \
             --output-path rust_codecov.json
 
-      # cargo llvm-cov report --codecov above only sees objects in the cargo
-      # target tree. It ignores two cmake-built artefact sets:
+      # `cargo llvm-cov report --codecov` above only sees objects in the cargo
+      # target tree. It ignores the following cmake-built artefact sets:
       #   - C++ test binaries under tmp/{cxx-tests,torch-tests}/ that cover
       #     metatensor/*.hpp
-      #   - libmetatensor.so at tmp/cxx-install/ that Python tests load; its
-      #     counter IDs differ from the workspace .so, logged as
-      #     "N functions have mismatched data"
+      #   - libmetatensor.so at tmp/cxx-install/ that Python tests load
+      #   - libmetatensor_torch.so at tmp/torch-tests/ that the torch C++ tests
+      #     load, which covers metatensor-torch/src/
       # Merge all profraw once and run llvm-cov export with the cmake-side
-      # objects to recover both. Codecov merges by file+line so the resulting
+      # objects to recover these. Codecov merges by file+line so the resulting
       # lcov augments rust_codecov.json.
       - name: export cmake-built coverage (C++ tests + Python-exercised Rust)
         run: |
@@ -179,9 +203,10 @@ jobs:
           "$LLVM_PROFDATA" merge --failure-mode=warn -sparse \
             "${profraw[@]}" -o cmake.profdata
 
-          # Test executables + the instrumented libmetatensor.so. Third-party
-          # .so (libtorch etc.) under deps/ are excluded to keep llvm-cov
-          # from complaining about objects it can't map.
+          # Test executables + the instrumented libmetatensor.so and
+          # libmetatensor_torch.so (from the C++ tests and the Python tests).
+          # Third-party .so (libtorch etc.) under deps/ are excluded to keep
+          # llvm-cov from complaining about objects it can't map.
           mapfile -t objects < <({
             find "$target_dir/tmp" \
               \( -path '*/cxx-tests/*' -o -path '*/torch-tests/*' \) \
@@ -189,6 +214,8 @@ jobs:
               ! -path '*/CMakeFiles/*' ! -path '*/deps/*' \
               ! -name '*.so' ! -name '*.dylib' ! -name '*.a' ! -name '*.o'
             find "$target_dir/tmp/cxx-install" -name 'libmetatensor.so' -type f 2>/dev/null
+            find "$target_dir/tmp/torch-tests" -maxdepth 1 -name 'libmetatensor_torch.so' -type f 2>/dev/null
+            find .tox -name 'libmetatensor_torch.so' -path '*/site-packages/metatensor_torch/*' -type f 2>/dev/null
           } | sort -u)
           if [[ ${#objects[@]} -eq 0 ]]; then
             echo "::warning::No cmake-built objects found"
