@@ -780,9 +780,9 @@ def test_to():
         devices.append("cuda:0")
         devices.append(torch.device("cuda"))
 
-        for device in devices:
-            moved = tensor.to(device=device, non_blocking=True)
-            assert moved.device.type == torch.device(device).type
+    for device in devices:
+        moved = tensor.to(device=device, non_blocking=True)
+        assert moved.device.type == torch.device(device).type
 
 
 def test_info(tensor):
