@@ -577,7 +577,7 @@ class Labels:
 
     def __len__(self) -> int:
         """number of entries in these labels"""
-        return self._cpu_values.shape[0]
+        return _data.mts_array_shape(self._raw_values)[0]
 
     def __iter__(self):
         for i in range(len(self)):
