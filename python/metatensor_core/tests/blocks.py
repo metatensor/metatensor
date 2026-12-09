@@ -593,6 +593,42 @@ def test_to_torch_multiple_args():
     assert block.gradient("g").values.dtype == torch.float32
 
 
+def test_to_backend_and_device():
+    block = TensorBlock(
+        values=np.array([[3.0, 4.0]]),
+        samples=Labels.range("s", 1),
+        components=[],
+        properties=Labels.range("p", 2),
+    )
+
+    # numpy => torch on another device, in a single call
+    moved = block.to(array_backend="torch", device="meta", dtype=torch.float32)
+    assert moved.device.type == "meta"
+    assert moved.samples.device.type == "meta"
+    assert moved.dtype == torch.float32
+
+    # torch on another device => numpy requires an explicit move to cpu
+    message = "can not convert data on device 'meta' to numpy"
+    with pytest.raises(ValueError, match=message):
+        moved.to(array_backend="numpy")
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_to_numpy_from_cuda():
+    block = TensorBlock(
+        values=torch.tensor([[3.0, 4.0]], device="cuda"),
+        samples=Labels.range("s", 1, array_backend="torch").to(device="cuda"),
+        components=[],
+        properties=Labels.range("p", 2, array_backend="torch").to(device="cuda"),
+    )
+
+    converted = block.to(device="cpu", array_backend="numpy", dtype=np.float32)
+    assert isinstance(converted.values, np.ndarray)
+    assert isinstance(converted.samples.values, np.ndarray)
+    assert converted.dtype == np.float32
+    assert_equal(converted.values, np.array([[3.0, 4.0]]))
+
+
 def test_ownership_transfer(block):
     """Test releasing and recovering a TensorBlock via ``unsafe_from_ptr``"""
     assert not block.is_view

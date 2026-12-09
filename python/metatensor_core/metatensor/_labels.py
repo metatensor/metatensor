@@ -1026,14 +1026,19 @@ class Labels:
             return self
 
         # move the data as required
-
-        if array_backend is not None:
+        if array_backend == "numpy":
+            if device is not None:
+                values = _data.array_change_device(
+                    values, device, non_blocking=non_blocking
+                )
             values = _data.array_change_backend(values, array_backend)
-
-        if device is not None:
-            values = _data.array_change_device(
-                values, device, non_blocking=non_blocking
-            )
+        else:
+            if array_backend is not None:
+                values = _data.array_change_backend(values, array_backend)
+            if device is not None:
+                values = _data.array_change_device(
+                    values, device, non_blocking=non_blocking
+                )
 
         return Labels(names=self.names, values=values, assume_unique=True)
 
