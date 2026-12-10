@@ -499,6 +499,26 @@ def test_torch_backend():
     assert labels.device == torch.device("cpu")
 
 
+def test_to_backend_and_device():
+    labels = Labels.range("a", 3)
+
+    # numpy => torch on another device, in a single call
+    moved = labels.to(array_backend="torch", device="meta")
+    assert isinstance(moved.values, torch.Tensor)
+    assert moved.device.type == "meta"
+
+    # torch on another device => numpy requires an explicit move to cpu
+    message = "can not convert data on device 'meta' to numpy"
+    with pytest.raises(ValueError, match=message):
+        moved.to(array_backend="numpy")
+
+    if torch.cuda.is_available():
+        on_cuda = labels.to(array_backend="torch", device="cuda")
+        back = on_cuda.to(array_backend="numpy", device="cpu")
+        assert isinstance(back.values, np.ndarray)
+        np.testing.assert_equal(back.values, labels.values)
+
+
 def test_values_keepalive():
     # the values of these labels are allocated by metatensor-core, not by Python
     path = os.path.join(

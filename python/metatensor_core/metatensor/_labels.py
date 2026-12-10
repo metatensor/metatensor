@@ -577,7 +577,7 @@ class Labels:
 
     def __len__(self) -> int:
         """number of entries in these labels"""
-        return self._cpu_values.shape[0]
+        return _data.mts_array_shape(self._raw_values)[0]
 
     def __iter__(self):
         for i in range(len(self)):
@@ -1026,14 +1026,19 @@ class Labels:
             return self
 
         # move the data as required
-
-        if array_backend is not None:
+        if array_backend == "numpy":
+            if device is not None:
+                values = _data.array_change_device(
+                    values, device, non_blocking=non_blocking
+                )
             values = _data.array_change_backend(values, array_backend)
-
-        if device is not None:
-            values = _data.array_change_device(
-                values, device, non_blocking=non_blocking
-            )
+        else:
+            if array_backend is not None:
+                values = _data.array_change_backend(values, array_backend)
+            if device is not None:
+                values = _data.array_change_device(
+                    values, device, non_blocking=non_blocking
+                )
 
         return Labels(names=self.names, values=values, assume_unique=True)
 

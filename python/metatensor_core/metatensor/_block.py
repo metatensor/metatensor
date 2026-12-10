@@ -709,16 +709,22 @@ class TensorBlock:
         )
 
         values = self.values
-        if array_backend is not None:
+        if array_backend == "numpy":
+            if device is not None:
+                values = _data.array_change_device(
+                    values, device, non_blocking=non_blocking
+                )
             values = _data.array_change_backend(values, array_backend)
+        else:
+            if array_backend is not None:
+                values = _data.array_change_backend(values, array_backend)
+            if device is not None:
+                values = _data.array_change_device(
+                    values, device, non_blocking=non_blocking
+                )
 
         if dtype is not None:
             values = _data.array_change_dtype(values, dtype, non_blocking=non_blocking)
-
-        if device is not None:
-            values = _data.array_change_device(
-                values, device, non_blocking=non_blocking
-            )
 
         samples = self.samples.to(
             device=device, array_backend=array_backend, non_blocking=non_blocking

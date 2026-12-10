@@ -231,6 +231,11 @@ def array_change_backend(array, backend: str):
 
     elif is_torch_array(array):
         if backend == "numpy":
+            if array.device.type != "cpu":
+                raise ValueError(
+                    f"can not convert data on device '{array.device}' to numpy, "
+                    "move it to 'cpu' first (e.g. with `device='cpu'`)"
+                )
             return array.numpy()
         elif backend == "torch":
             return array
