@@ -22,3 +22,13 @@ def test_remove_subset():
 
     tensor = mts.remove_gradients(tensor, ["positions"])
     assert tensor.block(0).gradients_list() == ["strain"]
+
+
+def test_remove_gradients_block():
+    tensor = mts.load(os.path.join(DATA_ROOT, "qm7-power-spectrum.mts"))
+
+    block = mts.remove_gradients_block(tensor.block(0))
+    assert block.gradients_list() == []
+
+    block = mts.remove_gradients_block(tensor.block(0), ["strain"])
+    assert block.gradients_list() == ["positions"]

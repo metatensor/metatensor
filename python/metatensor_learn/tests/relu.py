@@ -12,7 +12,11 @@ torch = pytest.importorskip("torch")
 from metatensor.learn.nn import InvariantReLU, ReLU  # noqa: E402
 
 from ._rotation_utils import WignerDReal  # noqa: E402
-from ._tests_utils import check_labels_state_dict  # noqa: E402
+from ._tests_utils import (  # noqa: E402
+    check_labels_state_dict,
+    equivariant_tensor_map,
+    random_single_block_no_components_tensor_map,
+)
 
 
 DATA_ROOT = os.path.join(
@@ -95,3 +99,37 @@ def test_state_dict_structure():
     assert set(state_dict["_extra_state"].keys()) == set()
     assert set(state_dict["module_map._extra_state"].keys()) == {"_in_keys"}
     check_labels_state_dict(state_dict["module_map._extra_state"]["_in_keys"])
+
+
+def test_forward():
+    tensor = equivariant_tensor_map()
+    module = ReLU(in_keys=tensor.keys)
+    output = module(tensor)
+
+    for block, output_block in zip(tensor.blocks(), output.blocks(), strict=True):
+        assert torch.allclose(output_block.values, torch.relu(block.values))
+
+
+def test_default_invariant_keys():
+    tensor = equivariant_tensor_map()
+    module = InvariantReLU(in_keys=tensor.keys)
+    output = module(tensor)
+
+    # the first block is invariant, the second one is covariant
+    assert torch.allclose(output.block(0).values, torch.relu(tensor.block(0).values))
+    assert torch.allclose(output.block(1).values, tensor.block(1).values)
+
+
+def test_gradients_error():
+    tensor = random_single_block_no_components_tensor_map(use_torch=True)
+
+    message = (
+        "Gradients not supported. Please use metatensor.remove_gradients\\(\\) "
+        "before using this module"
+    )
+    with pytest.raises(ValueError, match=message):
+        ReLU(in_keys=tensor.keys)(tensor)
+
+    module = InvariantReLU(in_keys=tensor.keys, invariant_keys=tensor.keys)
+    with pytest.raises(ValueError, match=message):
+        module(tensor)

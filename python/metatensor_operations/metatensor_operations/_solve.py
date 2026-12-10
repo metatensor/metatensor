@@ -8,15 +8,14 @@ from ._backend import (
     torch_jit_annotate,
     torch_jit_script,
 )
-from ._utils import check_same_gradients_raise, check_same_keys_raise
+from ._utils import check_same_keys_raise
 
 
 @torch_jit_script
 def _solve_block(X: TensorBlock, Y: TensorBlock) -> TensorBlock:
     """
-    Solve a linear system among two :py:class:`TensorBlock`.
-    Solve the linear equation set X * w = Y for the unknown w.
-    Where X , w, Y are all :py:class:`TensorBlock`
+    Solve a linear system among two :py:class:`TensorBlock`. Solve the linear equation
+    set X * w = Y for the unknown w. Where X , w, Y are all :py:class:`TensorBlock`
     """
     # TODO handle properties and samples not in the same order?
 
@@ -25,29 +24,15 @@ def _solve_block(X: TensorBlock, Y: TensorBlock) -> TensorBlock:
             "X and Y blocks in `solve` should have the same samples in the same order"
         )
 
-    for X_component, Y_component in zip(X.components, Y.components, strict=True):
-        if X_component != Y_component:
-            raise ValueError(
-                "X and Y blocks in `solve` should have the same components \
-                in the same order"
-            )
+    if len(X.gradients_list()) != 0 or len(Y.gradients_list()) != 0:
+        raise ValueError(
+            "`solve` does not support gradients, since they make the linear system "
+            "non-square. Use `lstsq` instead, or remove the gradients"
+        )
 
     # reshape components together with the samples
-    X_n_properties = X.values.shape[-1]
-    X_values = X.values.reshape(-1, X_n_properties)
-
-    Y_n_properties = Y.values.shape[-1]
-    Y_values = Y.values.reshape(-1, Y_n_properties)
-
-    check_same_gradients_raise(X, Y, fname="solve")
-
-    for parameter, X_gradient in X.gradients():
-        X_gradient_values = X_gradient.values.reshape(-1, X_n_properties)
-        X_values = _dispatch.concatenate((X_values, X_gradient_values), axis=0)
-
-        Y_gradient = Y.gradient(parameter)
-        Y_gradient_values = Y_gradient.values.reshape(-1, Y_n_properties)
-        Y_values = _dispatch.concatenate((Y_values, Y_gradient_values), axis=0)
+    X_values = X.values
+    Y_values = Y.values.reshape(-1, Y.values.shape[-1])
 
     weights = _dispatch.solve(X_values, Y_values)
 
@@ -63,19 +48,17 @@ def _solve_block(X: TensorBlock, Y: TensorBlock) -> TensorBlock:
 def solve(X: TensorMap, Y: TensorMap) -> TensorMap:
     """Solve a linear system among two :py:class:`TensorMap`.
 
-    Solve the linear equation set
-    ``Y = X * w`` for the unknown ``w``.
-    Where ``Y``, ``X`` and ``w`` are all :py:class:`TensorMap`.
-    ``Y`` and ``X`` must have the same ``keys`` and
-    all their :py:class:`TensorBlock` must be 2D-square array.
+    Solve the linear equation set ``Y = X * w`` for the unknown ``w``. Where ``Y``,
+    ``X`` and ``w`` are all :py:class:`TensorMap`. ``Y`` and ``X`` must have the same
+    ``keys`` and all their :py:class:`TensorBlock` must be 2D-square array. Gradients
+    are not supported, use :py:func:`lstsq` instead.
 
     :param X: a :py:class:`TensorMap` containing the "coefficient" matrices.
     :param Y: a :py:class:`TensorMap` containing the "dependent variable" values.
 
-    :return: a :py:class:`TensorMap` with the same keys of ``Y`` and ``X``,
-            and where each :py:class:`TensorBlock` has: the ``sample``
-            equal to the ``properties`` of ``Y``;
-            and the ``properties`` equal to the ``properties`` of ``X``.
+    :return: a :py:class:`TensorMap` with the same keys of ``Y`` and ``X``, and where
+            each :py:class:`TensorBlock` has: the ``sample`` equal to the ``properties``
+            of ``Y``; and the ``properties`` equal to the ``properties`` of ``X``.
 
 
     >>> import numpy as np

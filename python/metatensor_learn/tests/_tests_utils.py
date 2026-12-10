@@ -74,6 +74,33 @@ def random_single_block_no_components_tensor_map(use_torch):
     return TensorMap(Labels(["_"], create_array([[0]])), [block])
 
 
+def equivariant_tensor_map():
+    """
+    Create a tensor map with one invariant (``o3_lambda=0, o3_sigma=1``) and one
+    covariant (``o3_lambda=1, o3_sigma=1``) block, using torch arrays.
+    """
+    block_1 = TensorBlock(
+        values=torch.randn(2, 1, 3, dtype=torch.float64),
+        samples=Labels(["system", "atom"], torch.tensor([[0, 0], [0, 1]])),
+        components=[Labels(["o3_mu"], torch.tensor([[0]]))],
+        properties=Labels(["properties"], torch.tensor([[0], [1], [2]])),
+    )
+
+    block_2 = TensorBlock(
+        values=torch.randn(2, 3, 3, dtype=torch.float64),
+        samples=Labels(["system", "atom"], torch.tensor([[0, 0], [0, 1]])),
+        components=[Labels(["o3_mu"], torch.tensor([[-1], [0], [1]]))],
+        properties=Labels(["properties"], torch.tensor([[3], [4], [5]])),
+    )
+
+    keys = Labels(
+        names=["o3_lambda", "o3_sigma"],
+        values=torch.tensor([[0, 1], [1, 1]]),
+    )
+
+    return TensorMap(keys, [block_1, block_2])
+
+
 def tensor(sample_indices):
     """A dummy tensor map to be used in tests"""
     n_blocks = 20

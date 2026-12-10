@@ -336,7 +336,8 @@ def _layer_norm(
     if mean:  # subtract mean over properties dimension
         tensor_out = tensor - torch.mean(tensor, dim=dim, keepdim=True)
     else:
-        tensor_out = tensor
+        # clone to avoid modifying the input in-place below
+        tensor_out = tensor.clone()
 
     # Divide by standard deviation over properties dimension. `correction=0` for biased
     # estimator, in accordance with the torch implementation.

@@ -331,6 +331,43 @@ def test_blocks(tensor):
         assert_equal(_values(blocks[0]), np.full((3, 1, 1), 1.0, dtype=np.float32))
         assert_equal(_values(blocks[1]), np.full((3, 1, 3), 2.0, dtype=np.float32))
 
+        # 0 blocks matching criteria
+        msg = "Couldn't find any block matching '\\(key_1=3\\)'"
+        with pytest.raises(ValueError, match=msg):
+            tensor.blocks(key_1=3)
+
+
+def test_block_selection_errors(tensor):
+    # numpy integers are accepted in addition to Python integers
+    block = tensor.block({"key_1": np.int64(1), "key_2": np.int32(0)})
+    assert_equal(block.values, np.full((3, 1, 3), 2.0))
+
+    msg = "expected integer values in selection, got key_1=1.0 of type <class 'float'>"
+    with pytest.raises(TypeError, match=msg):
+        tensor.block({"key_1": 1.0})
+
+    msg = (
+        "expected integer values in selection, got key_1=1.0 of type "
+        "<class 'numpy.float32'>"
+    )
+    with pytest.raises(TypeError, match=msg):
+        tensor.block({"key_1": np.float32(1.0)})
+
+    msg = "expected integer values in selection, got key_1=a of type <class 'str'>"
+    with pytest.raises(TypeError, match=msg):
+        tensor.block(key_1="a")
+
+    msg = (
+        "expected integer values in selection, got key_1=None of type "
+        "<class 'NoneType'>"
+    )
+    with pytest.raises(TypeError, match=msg):
+        tensor.block({"key_1": None})
+
+    msg = "invalid type for block selection: <class 'list'>"
+    with pytest.raises(TypeError, match=msg):
+        tensor.block([1, 0])
+
 
 def test_iter(tensor):
     expected = [
@@ -725,6 +762,21 @@ def test_different_dtype():
     with pytest.raises(MetatensorError, match=message):
         _ = TensorMap(Labels.range("k", 2), [block_1, block_2])
 
+    # dtypes that can not be represented with DLPack
+    blocks = [
+        TensorBlock(
+            values=np.array([["a"]]),
+            samples=Labels.range("s", 1),
+            components=[],
+            properties=Labels.range("p", 1),
+        )
+        for _ in range(2)
+    ]
+
+    message = "unsupported numpy dtype kind: 'U' \\(<U1\\)"
+    with pytest.raises(ValueError, match=message):
+        _ = TensorMap(Labels.range("k", 2), blocks)
+
 
 def test_to():
     block = TensorBlock(
@@ -952,3 +1004,111 @@ def test_free():
         del tensor
     assert _tests_utils.address(raw) not in freed
     TensorMap.unsafe_from_ptr(raw)
+
+
+def test_keys_to_unknown_key(tensor):
+    message = (
+        "invalid parameter: 'not_a_key' is not part of the keys for this tensor map"
+    )
+    with pytest.raises(MetatensorError, match=message):
+        tensor.keys_to_samples("not_a_key")
+
+    with pytest.raises(MetatensorError, match=message):
+        tensor.keys_to_properties("not_a_key")
+
+
+def test_keys_to_errors():
+    def create_block(components):
+        return TensorBlock(
+            values=np.zeros((1, len(components), 1)),
+            samples=Labels(["s"], np.array([[0]])),
+            components=[components],
+            properties=Labels(["p"], np.array([[0]])),
+        )
+
+    # blocks with different components
+    keys = Labels(["key"], np.array([[0], [1]]))
+    tensor = TensorMap(
+        keys,
+        [
+            create_block(Labels(["c"], np.array([[0], [1], [2]]))),
+            create_block(Labels(["c"], np.array([[0], [1], [3]]))),
+        ],
+    )
+
+    message = (
+        "invalid parameter: can not move keys to samples if the blocks have "
+        "different components labels, call components_to_properties first"
+    )
+    with pytest.raises(MetatensorError, match=message):
+        tensor.keys_to_samples("key")
+
+    message = (
+        "invalid parameter: can not move keys to properties if the blocks have "
+        "different components labels, call components_to_properties first"
+    )
+    with pytest.raises(MetatensorError, match=message):
+        tensor.keys_to_properties("key")
+
+    # blocks with gradients of gradients
+    gradient_gradient = TensorBlock(
+        values=np.zeros((1, 1)),
+        samples=Labels(["sample"], np.array([[0]])),
+        components=[],
+        properties=Labels(["p"], np.array([[0]])),
+    )
+    gradient = TensorBlock(
+        values=np.zeros((1, 1)),
+        samples=Labels(["sample"], np.array([[0]])),
+        components=[],
+        properties=Labels(["p"], np.array([[0]])),
+    )
+    gradient.add_gradient("h", gradient_gradient)
+
+    block = TensorBlock(
+        values=np.zeros((1, 1)),
+        samples=Labels(["s"], np.array([[0]])),
+        components=[],
+        properties=Labels(["p"], np.array([[0]])),
+    )
+    block.add_gradient("g", gradient)
+    tensor = TensorMap(Labels(["key"], np.array([[0]])), [block])
+
+    message = (
+        "invalid parameter: gradient of gradients are not supported yet in "
+        "keys_to_samples"
+    )
+    with pytest.raises(MetatensorError, match=message):
+        tensor.keys_to_samples("key")
+
+    message = (
+        "invalid parameter: gradient of gradients are not supported yet in "
+        "keys_to_properties"
+    )
+    with pytest.raises(MetatensorError, match=message):
+        tensor.keys_to_properties("key")
+
+
+def test_keys_to_samples_non_contiguous_properties():
+    # the properties of the second block end up in a different order in the
+    # merged properties, so the data has to be moved in multiple chunks
+    block_1 = TensorBlock(
+        values=np.array([[1.0, 2.0]]),
+        samples=Labels(["s"], np.array([[0]])),
+        components=[],
+        properties=Labels(["p"], np.array([[0], [1]])),
+    )
+    block_2 = TensorBlock(
+        values=np.array([[3.0, 4.0, 5.0]]),
+        samples=Labels(["s"], np.array([[0]])),
+        components=[],
+        properties=Labels(["p"], np.array([[0], [2], [1]])),
+    )
+    tensor = TensorMap(Labels(["key"], np.array([[0], [1]])), [block_1, block_2])
+
+    tensor = tensor.keys_to_samples("key")
+    block = tensor.block()
+
+    assert block.samples == Labels(["s", "key"], np.array([[0, 0], [0, 1]]))
+    assert block.properties == Labels(["p"], np.array([[0], [1], [2]]))
+    assert_equal(block.values, np.array([[1.0, 2.0, 0.0], [3.0, 5.0, 4.0]]))

@@ -540,6 +540,79 @@ def test_save_labels_buffer(labels):
 
 
 @pytest.mark.parametrize("protocol", PICKLE_PROTOCOLS)
+def test_pickle_block(protocol, block):
+    assert len(block.gradients_list()) != 0
+
+    loaded = pickle.loads(pickle.dumps(block, protocol=protocol))
+    assert isinstance(loaded, TensorBlock)
+    assert isinstance(loaded.values, np.ndarray)
+
+    # serialization is deterministic, so this checks that all data is the same
+    assert bytes(loaded.save_buffer()) == bytes(block.save_buffer())
+
+
+LOAD_FUNCTIONS = {
+    "labels": (mts.load_labels, mts.io.load_labels_custom_array),
+    "block": (mts.load_block, mts.io.load_block_custom_array),
+    "tensor": (mts.load, mts.io.load_custom_array),
+}
+
+
+@pytest.mark.parametrize("kind", ["labels", "block", "tensor"])
+def test_save_load_path(tmp_path, kind, request):
+    data = request.getfixturevalue(kind)
+    load, load_custom_array = LOAD_FUNCTIONS[kind]
+
+    for path in [tmp_path / "data", str(tmp_path / "data-str")]:
+        name = os.path.basename(path)
+        message = f"adding '.mts' extension, the file will be saved at '.*{name}.mts'"
+        with pytest.warns(UserWarning, match=message):
+            mts.save(path, data)
+
+    for path in [tmp_path / "data.mts", tmp_path / "data-str.mts"]:
+        loaded = load(path)
+        assert bytes(loaded.save_buffer()) == bytes(data.save_buffer())
+
+        loaded = load_custom_array(path, mts.io.create_numpy_array)
+        assert bytes(loaded.save_buffer()) == bytes(data.save_buffer())
+
+
+@pytest.mark.parametrize("kind", ["labels", "block", "tensor"])
+def test_save_load_file_object(tmp_path, kind, request):
+    data = request.getfixturevalue(kind)
+    load, _ = LOAD_FUNCTIONS[kind]
+
+    path = tmp_path / "data.mts"
+    with open(path, "wb") as fd:
+        mts.save(fd, data)
+
+    # the file contains the same data as `save_buffer`
+    with open(path, "rb") as fd:
+        assert fd.read() == bytes(data.save_buffer())
+
+    with open(path, "rb") as fd:
+        loaded = load(fd)
+
+    assert bytes(loaded.save_buffer()) == bytes(data.save_buffer())
+
+
+def test_save_numpy_torch_arrays(block):
+    """Save a block with torch arrays with the numpy code path (use_numpy=True)"""
+    torch = pytest.importorskip("torch")
+
+    torch_block = block.to(array_backend="torch")
+    assert isinstance(torch_block.values, torch.Tensor)
+
+    buffer = io.BytesIO()
+    mts.save(buffer, torch_block, use_numpy=True)
+
+    buffer.seek(0)
+    loaded = mts.load_block(buffer, use_numpy=True)
+    assert isinstance(loaded.values, np.ndarray)
+    assert bytes(loaded.save_buffer()) == bytes(block.save_buffer())
+
+
+@pytest.mark.parametrize("protocol", PICKLE_PROTOCOLS)
 def test_pickle_labels(protocol, tmpdir, labels):
     """
     Checks that pickling and unpickling Labels results in the same Labels
@@ -595,6 +668,30 @@ def test_wrong_load_error():
             buffer = fd.read()
 
         mts.load_labels(io.BytesIO(buffer))
+
+
+def test_load_array_backend_errors(tensor, block):
+    tensor_bytes = bytes(tensor.save_buffer())
+    block_bytes = bytes(block.save_buffer())
+
+    message = "`array_backend` must be 'numpy' when `use_numpy` is True"
+    with pytest.raises(ValueError, match=message):
+        mts.io.load(io.BytesIO(tensor_bytes), use_numpy=True, array_backend="torch")
+
+    with pytest.raises(ValueError, match=message):
+        mts.io.load_buffer(tensor_bytes, use_numpy=True, array_backend="torch")
+
+    with pytest.raises(ValueError, match=message):
+        mts.io.load_block(
+            io.BytesIO(block_bytes), use_numpy=True, array_backend="torch"
+        )
+
+    with pytest.raises(ValueError, match=message):
+        mts.io.load_block_buffer(block_bytes, use_numpy=True, array_backend="torch")
+
+    message = "Unknown array backend 'foo'"
+    with pytest.raises(ValueError, match=message):
+        mts.io.load_buffer(tensor_bytes, array_backend="foo")
 
 
 @pytest.mark.parametrize("use_numpy", (True, False))
@@ -784,6 +881,46 @@ def test_save_dtypes(tmp_path, dtype, use_numpy):
     np.testing.assert_array_equal(vals_loaded, data)
 
 
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        "int8",
+        "int16",
+        "int32",
+        "int64",
+        "uint8",
+        "uint16",
+        "uint32",
+        "uint64",
+        "float16",
+        "float32",
+        "float64",
+        "bool",
+        "complex64",
+        "complex128",
+    ],
+)
+def test_save_load_torch_dtypes(dtype):
+    torch = pytest.importorskip("torch")
+    dtype = getattr(torch, dtype)
+
+    data = torch.arange(6).reshape(2, 3).to(dtype)
+    block = TensorBlock(
+        values=data,
+        samples=Labels.range("s", 2, array_backend="torch"),
+        components=[],
+        properties=Labels.range("p", 3, array_backend="torch"),
+    )
+    tensor = TensorMap(Labels.range("key", 1, array_backend="torch"), [block])
+
+    buffer = mts.io.save_buffer(tensor)
+    loaded = mts.io.load_buffer(buffer, array_backend="torch")
+
+    values = loaded.block(0).values
+    assert values.dtype == dtype
+    np.testing.assert_array_equal(values.numpy(), data.numpy())
+
+
 @pytest.mark.parametrize("use_numpy", (True, False))
 def test_save_fortran(tmp_path, use_numpy):
     data = np.array([[1, 2, 3], [4, 5, 6]], dtype=np.float64, order="F")
@@ -906,3 +1043,186 @@ def test_save_is_deterministic(tmp_path, use_numpy):
 
         assert len(parameters) == 6
         assert parameters == sorted(parameters)
+
+
+def npy_bytes(descr, shape, data, fortran_order=False):
+    """Create the content of a NPY file in memory, with the given header & data"""
+    header = (
+        f"{{'descr': {descr!r}, 'fortran_order': {fortran_order}, "
+        f"'shape': {tuple(shape)!r}, }}"
+    )
+    # pad the header with spaces, so the full header is a multiple of 64 bytes
+    # (magic string + version + header length + header + newline)
+    header_len = len(header) + 1
+    header += " " * (-(10 + header_len) % 64) + "\n"
+
+    magic = b"\x93NUMPY\x01\x00" + len(header).to_bytes(2, "little")
+    return magic + header.encode("ascii") + data
+
+
+def labels_npy_bytes(names, values, endianness="<"):
+    values = np.asarray(values, dtype=f"{endianness}i4")
+    descr = [(name, f"{endianness}i4") for name in names]
+    return npy_bytes(descr, (values.shape[0],), values.tobytes())
+
+
+def block_buffer(values_npy, n_samples=2, n_properties=3):
+    """Create a serialized TensorBlock with the given values in memory"""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("values.npy", values_npy)
+        archive.writestr(
+            "samples.npy",
+            labels_npy_bytes(["s"], np.arange(n_samples).reshape(-1, 1)),
+        )
+        archive.writestr(
+            "properties.npy",
+            labels_npy_bytes(["p"], np.arange(n_properties).reshape(-1, 1)),
+        )
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize("endianness", ["<", ">", "="])
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        "f2",
+        "f4",
+        "f8",
+        "i1",
+        "i2",
+        "i4",
+        "i8",
+        "u1",
+        "u2",
+        "u4",
+        "u8",
+        "b1",
+        "c8",
+        "c16",
+    ],
+)
+def test_load_npy_dtypes(endianness, dtype):
+    descr = endianness + dtype
+    data = np.arange(6).reshape(2, 3).astype(descr)
+
+    buffer = block_buffer(npy_bytes(descr, data.shape, data.tobytes()))
+    block = mts.io.load_block_buffer(buffer, use_numpy=False)
+
+    assert block.values.dtype == data.dtype.newbyteorder("=")
+    np.testing.assert_array_equal(block.values, data)
+
+
+@pytest.mark.parametrize("dtype", [np.int8, np.uint8, np.bool_])
+def test_load_numpy_single_byte(dtype):
+    # numpy uses '|' as the endianness for single byte types
+    values = np.arange(6).reshape(2, 3).astype(dtype)
+    assert values.dtype.str[0] == "|"
+
+    buffer = io.BytesIO()
+    np.savez(
+        buffer,
+        values=values,
+        samples=np.array([(0,), (1,)], dtype=[("s", "<i4")]),
+        properties=np.array([(0,), (1,), (2,)], dtype=[("p", "<i4")]),
+    )
+
+    block = mts.io.load_block_buffer(buffer.getvalue(), use_numpy=False)
+    assert block.values.dtype == dtype
+    np.testing.assert_array_equal(block.values, values)
+
+
+def test_load_npy_invalid_dtype():
+    data = bytes(48)
+
+    buffer = block_buffer(npy_bytes("f8", (2, 3), data))
+    message = "invalid type descriptor: f8"
+    with pytest.raises(MetatensorError, match=message):
+        mts.io.load_block_buffer(buffer, use_numpy=False)
+
+    buffer = block_buffer(npy_bytes("|f8", (2, 3), data))
+    message = (
+        "endianness '\\|' \\(not applicable\\) is only supported for single "
+        "byte types, got type descriptor: \\|f8"
+    )
+    with pytest.raises(MetatensorError, match=message):
+        mts.io.load_block_buffer(buffer, use_numpy=False)
+
+    buffer = block_buffer(npy_bytes("!f8", (2, 3), data))
+    message = "unknown endianness in type descriptor: !f8"
+    with pytest.raises(MetatensorError, match=message):
+        mts.io.load_block_buffer(buffer, use_numpy=False)
+
+    buffer = block_buffer(npy_bytes("<fx", (2, 3), data))
+    message = "invalid size in type descriptor: <fx"
+    with pytest.raises(MetatensorError, match=message):
+        mts.io.load_block_buffer(buffer, use_numpy=False)
+
+    buffer = block_buffer(npy_bytes("<f3", (2, 3), data))
+    message = "unsupported type descriptor: <f3"
+    with pytest.raises(MetatensorError, match=message):
+        mts.io.load_block_buffer(buffer, use_numpy=False)
+
+    buffer = block_buffer(npy_bytes("<U8", (2, 3), data))
+    message = "unsupported type descriptor: <U8"
+    with pytest.raises(MetatensorError, match=message):
+        mts.io.load_block_buffer(buffer, use_numpy=False)
+
+    buffer = block_buffer(npy_bytes([("a", "<f8")], (2, 3), data))
+    message = "structured arrays are not supported"
+    with pytest.raises(MetatensorError, match=message):
+        mts.io.load_block_buffer(buffer, use_numpy=False)
+
+
+def test_load_npy_invalid_data():
+    data = np.arange(6, dtype="<f8").reshape(2, 3)
+
+    values = npy_bytes("<f8", (2, 3), data.tobytes(), fortran_order=True)
+    message = "data can not be loaded from fortran-order arrays"
+    with pytest.raises(MetatensorError, match=message):
+        mts.io.load_block_buffer(block_buffer(values), use_numpy=False)
+
+    values = npy_bytes("<f8", (2, 3), data.tobytes() + bytes(4))
+    message = "found 4 extra bytes after the expected end of data"
+    with pytest.raises(MetatensorError, match=message):
+        mts.io.load_block_buffer(block_buffer(values), use_numpy=False)
+
+
+@pytest.mark.parametrize("endianness", ["<", ">"])
+def test_load_labels_endianness(endianness):
+    values = np.array([[0, 1], [2, 3], [-4, 5]])
+    buffer = labels_npy_bytes(["a", "b"], values, endianness)
+
+    labels = mts.io.load_labels_buffer(buffer)
+    assert labels.names == ["a", "b"]
+    np.testing.assert_equal(labels.values, values)
+
+
+def test_load_labels_invalid():
+    data = np.zeros((2, 2), dtype="<i4").tobytes()
+
+    invalid_dtypes = [
+        # mixed endianness
+        [("a", "<i4"), ("b", ">i4")],
+        [("a", ">i4"), ("b", "<i4")],
+        # not int32
+        [("a", "<i8")],
+        # not a structured array
+        "<i4",
+    ]
+    message = "invalid dtype for labels"
+    for descr in invalid_dtypes:
+        buffer = npy_bytes(descr, (2,), data)
+        with pytest.raises(MetatensorError, match=message):
+            mts.io.load_labels_buffer(buffer)
+
+    descr = [("a", "<i4"), ("b", "<i4")]
+    buffer = npy_bytes(descr, (2,), data, fortran_order=True)
+    message = "Labels can not be loaded from fortran-order arrays"
+    with pytest.raises(MetatensorError, match=message):
+        mts.io.load_labels_buffer(buffer)
+
+    buffer = npy_bytes(descr, (1, 2), data)
+    message = "Expected a 1-D array when loading Labels"
+    with pytest.raises(MetatensorError, match=message):
+        mts.io.load_labels_buffer(buffer)

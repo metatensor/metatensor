@@ -984,7 +984,10 @@ def _list_or_str_to_array_c_char(strings: Union[str, Sequence[str]]):
 
 
 def _can_cast_to_numpy_int(value):
-    return np.can_cast(value, np.int32, casting="same_kind")
+    try:
+        return np.can_cast(value, np.int32, casting="same_kind")
+    except TypeError:
+        return False
 
 
 def _array_like(values: List[int], like: Labels) -> mts_array_t:

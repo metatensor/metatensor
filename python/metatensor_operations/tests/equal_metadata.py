@@ -473,3 +473,36 @@ def test_ignore_gradients(tensor_map):
     new_tensor = mts.remove_gradients(tensor_map)
     assert not mts.equal_metadata(tensor_map, new_tensor, check_gradients=True)
     assert mts.equal_metadata(tensor_map, new_tensor, check_gradients=False)
+
+
+def test_not_metatensor_objects(test_tensor_map_1, test_tensor_block_1):
+    assert not mts.equal_metadata(test_tensor_block_1, test_tensor_map_1)
+    assert not mts.equal_metadata(test_tensor_map_1, test_tensor_block_1)
+    assert not mts.equal_metadata_block(test_tensor_map_1, test_tensor_block_1)
+    assert not mts.equal_metadata_block(test_tensor_block_1, test_tensor_map_1)
+
+    message = (
+        "`tensor_2` must be a metatensor TensorMap, "
+        "not <class 'metatensor.TensorBlock'>"
+    )
+    with pytest.raises(NotEqualError, match=message):
+        mts.equal_metadata_raise(test_tensor_map_1, test_tensor_block_1)
+
+    message = (
+        "`block_1` must be a metatensor TensorBlock, not <class 'metatensor.TensorMap'>"
+    )
+    with pytest.raises(NotEqualError, match=message):
+        mts.equal_metadata_block_raise(test_tensor_map_1, test_tensor_block_1)
+
+
+def test_invalid_check(test_tensor_map_1):
+    message = "`check` must be a list of strings or 'all'"
+    with pytest.raises(ValueError, match=message):
+        mts.equal_metadata(test_tensor_map_1, test_tensor_map_1, check="samples")
+
+    message = (
+        "'foo' does not refer to metadata to check, "
+        "choose from 'samples', 'properties' and 'components'"
+    )
+    with pytest.raises(ValueError, match=message):
+        mts.equal_metadata(test_tensor_map_1, test_tensor_map_1, check=["foo"])
