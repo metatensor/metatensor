@@ -541,7 +541,7 @@ def _mts_array_as_dlpack(this, dl_managed_tensor_ptr_ptr, device, stream, max_ve
     """
     wrapper = _KNOWN_ARRAY_WRAPPERS[this]
 
-    stream = None if not stream else stream.contents
+    stream = stream[0] if stream else None
     versioned_ptr = array_as_dlpack(
         wrapper.array, dl_device=device, stream=stream, max_version=max_version
     )
