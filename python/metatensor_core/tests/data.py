@@ -29,14 +29,17 @@ def free_mts_array(array):
     array.destroy(array.ptr)
 
 
-def call_as_dlpack(mts_array, dl_device):
+def call_as_dlpack(mts_array, dl_device, stream=None):
     dl_tensor = ctypes.POINTER(DLManagedTensorVersioned)()
+    if stream is not None:
+        stream = ctypes.byref(ctypes.c_int64(stream))
+
     check_status(
         mts_array.as_dlpack(
             mts_array.ptr,
             ctypes.byref(dl_tensor),
             dl_device,
-            None,  # stream
+            stream,
             DLPackVersion(1, 0),
         )
     )
@@ -404,6 +407,29 @@ class TestTorchData(MtsArrayMixin):
         if can_use_mps_backend():
             devices.append(("mps", DLDevice(DLDeviceType.kDLMetal, 0)))
         return devices
+
+    def test_as_dlpack_stream(self, monkeypatch):
+        streams = []
+        original = torch.Tensor.__dlpack__
+
+        # torch only accepts a stream for data on GPU, so record it and drop it
+        def record_stream(self, stream=None, **kwargs):
+            streams.append(stream)
+            return original(self, **kwargs)
+
+        monkeypatch.setattr(torch.Tensor, "__dlpack__", record_stream)
+
+        array = self.create_array((2, 3))
+        mts_array = metatensor._data.create_mts_array(array)
+
+        cpu = DLDevice(DLDeviceType.kDLCPU, 0)
+        dl_tensor = call_as_dlpack(mts_array, cpu, stream=1)
+
+        # the stream should reach torch as a python int
+        assert streams[-1] == 1
+
+        dl_tensor.contents.deleter(dl_tensor)
+        free_mts_array(mts_array)
 
 
 def _get_shape(mts_array, test):

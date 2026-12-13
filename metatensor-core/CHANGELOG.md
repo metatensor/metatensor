@@ -17,6 +17,13 @@ a changelog](https://keepachangelog.com/en/1.1.0/) format. This project follows
 #### Removed
 -->
 
+### metatensor-core Python
+
+#### Fixed
+
+- `mts_array_t.as_dlpack` now passes the stream to `__dlpack__` as an `int`
+  for python arrays
+
 ## [Version 0.2.7](https://github.com/metatensor/metatensor/releases/tag/metatensor-core-v0.2.7) - 2026-11-24
 
 ### metatensor-core C
