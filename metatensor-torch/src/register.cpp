@@ -397,7 +397,7 @@ TORCH_LIBRARY(metatensor, m) {
             torch::arg("device") = torch::nullopt,
             torch::arg("array_backend") = torch::nullopt,
             torch::arg("non_blocking") = false,
-            torch::arg("arrays") = torch::nullopt
+            torch::arg("arrays") = torch::nullopt,
         })
         .def("save", &TensorBlockHolder::save, DOCSTRING, {torch::arg("file")})
         .def("save_buffer", &TensorBlockHolder::save_buffer)
@@ -532,7 +532,7 @@ TORCH_LIBRARY(metatensor, m) {
             torch::arg("device") = torch::nullopt,
             torch::arg("array_backend") = torch::nullopt,
             torch::arg("non_blocking") = false,
-            torch::arg("arrays") = torch::nullopt
+            torch::arg("arrays") = torch::nullopt,
         })
         .def("print", &TensorMapHolder::print, DOCSTRING,
             {torch::arg("max_keys")}
@@ -635,7 +635,7 @@ TORCH_LIBRARY(metatensor, m) {
         /*overload_name=*/"save",
         /*arguments=*/{
             c10::Argument("file", c10::getTypePtr<std::string>()),
-            c10::Argument("data", c10::getTypePtr<c10::IValue>())
+            c10::Argument("data", c10::getTypePtr<c10::IValue>()),
         },
         /*returns=*/{}
     );

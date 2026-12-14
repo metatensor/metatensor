@@ -146,7 +146,7 @@ public:
         details::check_pointer(tensor_);
     }
 
-    ~TensorMap() {
+    ~TensorMap() noexcept {
         if (!is_view_) {
             mts_tensormap_free(tensor_);
         }
@@ -681,5 +681,8 @@ private:
     /// ABI compatibility
     uint8_t reserved_[16];
 };
+
+static_assert(std::is_nothrow_move_constructible_v<TensorMap>, "TensorMap must be nothrow move-constructible");
+static_assert(std::is_nothrow_move_assignable_v<TensorMap>, "TensorMap must be nothrow move-assignable");
 
 } // namespace metatensor

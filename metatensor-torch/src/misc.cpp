@@ -57,7 +57,7 @@ mts_status_t metatensor_torch::details::create_torch_array(
     uintptr_t shape_count,
     DLDataType dtype,
     mts_array_t* array
-) {
+) noexcept {
     return metatensor::details::catch_exceptions([](
         const uintptr_t* shape_ptr,
         uintptr_t shape_count,
@@ -73,7 +73,7 @@ mts_status_t metatensor_torch::details::create_torch_array(
         auto options = torch::TensorOptions().device(torch::kCPU).dtype(torch_dtype);
         auto tensor = torch::zeros(sizes, options);
 
-        auto cxx_array = std::unique_ptr<metatensor::DataArrayBase>(new TorchDataArray(tensor));
+        auto cxx_array = std::make_unique<TorchDataArray>(std::move(tensor));
         *array = metatensor::DataArrayBase::to_mts_array(std::move(cxx_array)).release();
     }, shape_ptr, shape_count, dtype, array);
 }

@@ -308,7 +308,7 @@ std::unique_ptr<metatensor::DataArrayBase> TorchDataArray::create(
 
 // Wraps legacy DLManagedTensor in DLManagedTensorVersioned. Required because
 // at::toDLPack() returns the legacy format.
-static void dlpack_versioned_deleter(DLManagedTensorVersioned* self) {
+static void dlpack_versioned_deleter(DLManagedTensorVersioned* self) noexcept {
     if (self != nullptr) {
         // Retrieve the legacy tensor stored in the context
         auto* legacy_tensor = static_cast<DLManagedTensor*>(self->manager_ctx);
@@ -478,7 +478,7 @@ static torch::Tensor dlpack_to_torch(DLManagedTensorVersioned* dl_tensor) {
     auto* managed_tensor = new DLManagedTensor();
     managed_tensor->dl_tensor = dl_tensor->dl_tensor;
     managed_tensor->manager_ctx = new ManagedTensorCtx{dl_tensor};
-    managed_tensor->deleter = [](DLManagedTensor* self) {
+    managed_tensor->deleter = [](DLManagedTensor* self) noexcept {
         if (self != nullptr) {
             auto* ctx = static_cast<ManagedTensorCtx*>(self->manager_ctx);
             if (ctx != nullptr && ctx->versioned_tensor != nullptr && ctx->versioned_tensor->deleter != nullptr) {
@@ -653,7 +653,7 @@ void TorchDataArray::move_data(
             input_slice = input_tensor.index({
                 Slice(start, end),
                 Ellipsis,
-                Slice(property_start_in, property_start_in + property_len)
+                Slice(property_start_in, property_start_in + property_len),
             });
         } else {
             samples_in = samples_in.to(input_tensor.device(), /*non_blocking=*/false, /*copy=*/false);
@@ -661,7 +661,7 @@ void TorchDataArray::move_data(
             input_slice = input_tensor.index({
                 samples_in,
                 Ellipsis,
-                Slice(property_start_in, property_start_in + property_len)
+                Slice(property_start_in, property_start_in + property_len),
             });
         }
 
@@ -672,7 +672,7 @@ void TorchDataArray::move_data(
                 {
                     Slice(samples_start, samples_end),
                     Ellipsis,
-                    Slice(property_start_out, property_start_out + property_len)
+                    Slice(property_start_out, property_start_out + property_len),
                 },
                 input_slice
             );
@@ -683,7 +683,7 @@ void TorchDataArray::move_data(
                 {
                     samples_out,
                     Ellipsis,
-                    Slice(property_start_out, property_start_out + property_len)
+                    Slice(property_start_out, property_start_out + property_len),
                 },
                 input_slice
             );
@@ -700,14 +700,14 @@ void TorchDataArray::move_data(
             auto input_slice = input_tensor.index({
                 sample_in,
                 Ellipsis,
-                Slice(property_start_in, property_start_in + property_len)
+                Slice(property_start_in, property_start_in + property_len),
             });
 
             output_tensor.index_put_(
                 {
                     sample_out,
                     Ellipsis,
-                    Slice(property_start_out, property_start_out + property_len)
+                    Slice(property_start_out, property_start_out + property_len),
                 },
                 input_slice
             );

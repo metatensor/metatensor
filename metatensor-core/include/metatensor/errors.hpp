@@ -3,6 +3,7 @@
 #include <cstring>
 #include <cstdio>
 
+#include <exception>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -47,27 +48,38 @@ namespace metatensor {
         ///
         /// This is required to prevent callbacks unwinding through the C API.
         template<typename Function, typename ...Args>
-        inline mts_status_t catch_exceptions(Function function, Args ...args) {
+        inline mts_status_t catch_exceptions(Function function, Args ...args) noexcept {
             try {
                 function(std::move(args)...);
                 return MTS_SUCCESS;
             } catch (...) {
-                auto* exception_ptr = new std::exception_ptr(std::current_exception());
+                auto current_exception = std::current_exception();
 
                 const char* message = nullptr;
                 try {
-                    std::rethrow_exception(*exception_ptr);
+                    std::rethrow_exception(current_exception);
                 } catch (const std::exception& e) {
                     message = e.what();
                 } catch (...) {
                     message = "C++ code threw an exception that was not a std::exception";
                 }
 
+                std::exception_ptr* exception_ptr = nullptr;
+                try {
+                    exception_ptr = new std::exception_ptr(current_exception);
+                } catch (...) {
+                    // if we can not allocate memory for the exception, we
+                    // still report the error message below, and `check_status`
+                    // will throw a `metatensor::Error` instead of the original
+                    // exception.
+                    exception_ptr = nullptr;
+                }
+
                 auto status = mts_set_last_error(
                     message,
                     "C++ exception",
                     exception_ptr,
-                    [](void *ptr) { delete static_cast<std::exception_ptr*>(ptr); }
+                    [](void *ptr) noexcept { delete static_cast<std::exception_ptr*>(ptr); }
                 );
 
                 if (status != MTS_SUCCESS) {

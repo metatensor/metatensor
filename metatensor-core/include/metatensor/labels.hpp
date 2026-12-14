@@ -5,6 +5,7 @@
 
 #include <array>
 #include <string>
+#include <type_traits>
 #include <vector>
 #include <optional>
 #include <initializer_list>
@@ -118,7 +119,7 @@ public:
     Labels(const std::vector<std::string>& dimensions, const int32_t* values, size_t count, assume_unique):
         Labels(details::labels_from_cxx(dimensions, values, count, true)) {}
 
-    ~Labels() {
+    ~Labels() noexcept {
         if (labels_ != nullptr) {
             mts_labels_free(labels_);
             labels_ = nullptr;
@@ -748,6 +749,9 @@ private:
 
     friend bool operator==(const Labels& lhs, const Labels& rhs);
 };
+
+static_assert(std::is_nothrow_move_constructible_v<Labels>, "Labels must be nothrow move-constructible");
+static_assert(std::is_nothrow_move_assignable_v<Labels>, "Labels must be nothrow move-assignable");
 
 /// Two Labels compare equal only if they have the same names and values in the
 /// same order.

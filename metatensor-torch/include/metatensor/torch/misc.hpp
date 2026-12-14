@@ -21,7 +21,7 @@ namespace details {
         uintptr_t shape_count,
         DLDataType dtype,
         mts_array_t* array
-    );
+    ) noexcept;
 }
 
 /// Load a previously saved `TensorMap` from the given path.
