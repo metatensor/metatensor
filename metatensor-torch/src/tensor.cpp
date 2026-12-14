@@ -602,7 +602,7 @@ std::string TensorMapHolder::print(int64_t max_keys) const {
         }
         header_key += names[j];
     }
-    header_key += "]";
+    header_key += ']';
     output << "    keys: " << header_key << "\n";
     output << "    blocks:\n";
 

@@ -32,9 +32,14 @@ namespace io {
         auto* ptr = buffer.data();
         auto size = buffer.size();
 
-        auto realloc = [](void* user_data, uint8_t*, uintptr_t new_size) {
+        auto realloc = [](void* user_data, uint8_t*, uintptr_t new_size) noexcept -> uint8_t* {
             auto* buffer = reinterpret_cast<std::vector<uint8_t>*>(user_data);
-            buffer->resize(new_size, '\0');
+            try {
+                buffer->resize(new_size, '\0');
+            } catch (...) {
+                // a null pointer is reported as an allocation failure by the C API
+                return nullptr;
+            }
             return buffer->data();
         };
 
@@ -70,9 +75,14 @@ namespace io {
         auto* ptr = buffer.data();
         auto size = buffer.size();
 
-        auto realloc = [](void* user_data, uint8_t*, uintptr_t new_size) {
+        auto realloc = [](void* user_data, uint8_t*, uintptr_t new_size) noexcept -> uint8_t* {
             auto* buffer = reinterpret_cast<std::vector<uint8_t>*>(user_data);
-            buffer->resize(new_size, '\0');
+            try {
+                buffer->resize(new_size, '\0');
+            } catch (...) {
+                // a null pointer is reported as an allocation failure by the C API
+                return nullptr;
+            }
             return buffer->data();
         };
 
@@ -108,9 +118,14 @@ namespace io {
         auto* ptr = buffer.data();
         auto size = buffer.size();
 
-        auto realloc = [](void* user_data, uint8_t*, uintptr_t new_size) {
+        auto realloc = [](void* user_data, uint8_t*, uintptr_t new_size) noexcept -> uint8_t* {
             auto* buffer = reinterpret_cast<std::vector<uint8_t>*>(user_data);
-            buffer->resize(new_size, '\0');
+            try {
+                buffer->resize(new_size, '\0');
+            } catch (...) {
+                // a null pointer is reported as an allocation failure by the C API
+                return nullptr;
+            }
             return buffer->data();
         };
 

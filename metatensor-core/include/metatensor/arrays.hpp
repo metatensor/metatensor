@@ -112,7 +112,7 @@ namespace details {
         uintptr_t shape_count,
         DLDataType dtype,
         mts_array_t* array
-    );
+    ) noexcept;
 
     /// Create an `EmptyDataArray` matching the given runtime `dtype`.
     std::unique_ptr<DataArrayBase> create_empty_array(
@@ -150,7 +150,7 @@ namespace details {
      *
      * Destroys metadata and decrements the shared pointer.
      */
-    DLPACK_EXTERN_C inline void DLPackDeleter(DLManagedTensorVersioned* self){
+    DLPACK_EXTERN_C inline void DLPackDeleter(DLManagedTensorVersioned* self) noexcept {
         if (self != nullptr) {
             // manager_ctx points to a DLPackContextBase (allocated with new)
             auto* ctx = static_cast<DLPackContextBase*>(self->manager_ctx);
@@ -302,7 +302,7 @@ namespace details {
 
         if (dl_tensor.ndim == 0) {
             return std::vector<storage_type_t<T>>{
-                *static_cast<const storage_type_t<T>*>(dl_tensor.data)
+                *static_cast<const storage_type_t<T>*>(dl_tensor.data),
             };
         }
 
@@ -380,7 +380,7 @@ template<typename T>
 class DLPackArray {
 public:
     /// Create an empty `DLPackArray`
-    DLPackArray(): managed_(nullptr), data_(nullptr) {}
+    DLPackArray() noexcept: managed_(nullptr), data_(nullptr) {}
 
     /// Create a `DLPackArray` that takes ownership of `managed`.
     ///
@@ -434,7 +434,7 @@ public:
         }
     }
 
-    ~DLPackArray() {
+    ~DLPackArray() noexcept {
         if (managed_ != nullptr && managed_->deleter != nullptr) {
             managed_->deleter(managed_);
         }
@@ -560,6 +560,9 @@ private:
     uint8_t reserved_[16];
 };
 
+static_assert(std::is_nothrow_move_constructible_v<DLPackArray<double>>, "DLPackArray<double> must be nothrow move-constructible");
+static_assert(std::is_nothrow_move_assignable_v<DLPackArray<double>>, "DLPackArray<double> must be nothrow move-assignable");
+
 /// Compare this `DLPackArray` with another `DLPackArray`. The arrays are equal if
 /// and only if both the shape and data are equal.
 template<typename T>
@@ -625,7 +628,7 @@ public:
         };
     }
 
-    ~NDArray() {
+    ~NDArray() noexcept {
         deleter_(this->owned_data_);
     }
 
@@ -835,6 +838,9 @@ private:
     uint8_t reserved_[16];
 };
 
+static_assert(std::is_nothrow_move_constructible_v<NDArray<double>>, "NDArray<double> must be nothrow move-constructible");
+static_assert(std::is_nothrow_move_assignable_v<NDArray<double>>, "NDArray<double> must be nothrow move-assignable");
+
 
 /// Compare this `NDArray` with another `NDArray`. The arrays are equal if
 /// and only if both the shape and data are equal.
@@ -886,11 +892,11 @@ bool operator!=(const NDArray<T>& lhs, const DLPackArray<T>& rhs) {
 class MtsArray final {
 public:
     /// Create an `MtsArray` that takes ownership of the given `mts_array_t`.
-    explicit MtsArray(mts_array_t array): array_(array) {
+    explicit MtsArray(mts_array_t array) noexcept: array_(array) {
         (void)reserved_;
     }
 
-    ~MtsArray() {
+    ~MtsArray() noexcept {
         if (array_.destroy != nullptr) {
             array_.destroy(array_.ptr);
         }
@@ -1124,6 +1130,9 @@ private:
     uint8_t reserved_[24];
 };
 
+static_assert(std::is_nothrow_move_constructible_v<MtsArray>, "MtsArray must be nothrow move-constructible");
+static_assert(std::is_nothrow_move_assignable_v<MtsArray>, "MtsArray must be nothrow move-assignable");
+
 /// `DataArrayBase` manages n-dimensional arrays used as data in a block or
 /// tensor map. The array itself is opaque to this library and can come from
 /// multiple sources: Rust program, a C/C++ program, a Fortran program, Python
@@ -1157,33 +1166,33 @@ public:
 
         array.ptr = data.release();
 
-        array.destroy = [](void* array) {
+        array.destroy = [](void* array) noexcept {
             auto ptr = std::unique_ptr<DataArrayBase>(static_cast<DataArrayBase*>(array));
             // let ptr go out of scope
         };
 
-        array.origin = [](const void* array, mts_data_origin_t* origin) {
+        array.origin = [](const void* array, mts_data_origin_t* origin) noexcept {
             return details::catch_exceptions([](const void* array, mts_data_origin_t* origin){
                 const auto* cxx_array = static_cast<const DataArrayBase*>(array);
                 *origin = cxx_array->origin();
             }, array, origin);
         };
 
-        array.device = [](const void* array, DLDevice* device) {
+        array.device = [](const void* array, DLDevice* device) noexcept {
             return details::catch_exceptions([](const void* array, DLDevice* device){
                 const auto* cxx_array = static_cast<const DataArrayBase*>(array);
                 *device = cxx_array->device();
             }, array, device);
         };
 
-        array.dtype = [](const void* array, DLDataType* dtype) {
+        array.dtype = [](const void* array, DLDataType* dtype) noexcept {
             return details::catch_exceptions([](const void* array, DLDataType* dtype){
                 const auto* cxx_array = static_cast<const DataArrayBase*>(array);
                 *dtype = cxx_array->dtype();
             }, array, dtype);
         };
 
-        array.copy = [](const void* array, DLDevice device, mts_array_t* new_array) {
+        array.copy = [](const void* array, DLDevice device, mts_array_t* new_array) noexcept {
             return details::catch_exceptions([](const void* array, DLDevice device, mts_array_t* new_array){
                 const auto* cxx_array = static_cast<const DataArrayBase*>(array);
                 auto copy = cxx_array->copy(device);
@@ -1192,7 +1201,7 @@ public:
             }, array, device, new_array);
         };
 
-        array.create = [](const void* array, const uintptr_t* shape, uintptr_t shape_count, mts_array_t fill_value, mts_array_t* new_array) {
+        array.create = [](const void* array, const uintptr_t* shape, uintptr_t shape_count, mts_array_t fill_value, mts_array_t* new_array) noexcept {
             return details::catch_exceptions([](
                 const void* array,
                 const uintptr_t* shape,
@@ -1217,7 +1226,7 @@ public:
             DLDevice device,
             const int64_t *stream,
             DLPackVersion max_version
-        ) {
+        ) noexcept {
             return details::catch_exceptions(
                 [](
                     void *array,
@@ -1236,7 +1245,7 @@ public:
             const void *array,
             DLManagedTensorVersioned *dl_tensor,
             mts_array_t *new_array
-        ) {
+        ) noexcept {
             return details::catch_exceptions(
                 [](
                     const void *array,
@@ -1252,7 +1261,7 @@ public:
                 array, dl_tensor, new_array);
         };
 
-        array.shape = [](const void* array, const uintptr_t** shape, uintptr_t* shape_count) {
+        array.shape = [](const void* array, const uintptr_t** shape, uintptr_t* shape_count) noexcept {
             return details::catch_exceptions([](const void* array, const uintptr_t** shape, uintptr_t* shape_count){
                 const auto* cxx_array = static_cast<const DataArrayBase*>(array);
                 const auto& cxx_shape = cxx_array->shape();
@@ -1261,7 +1270,7 @@ public:
             }, array, shape, shape_count);
         };
 
-        array.reshape = [](void* array, const uintptr_t* shape, uintptr_t shape_count) {
+        array.reshape = [](void* array, const uintptr_t* shape, uintptr_t shape_count) noexcept {
             return details::catch_exceptions([](void* array, const uintptr_t* shape, uintptr_t shape_count){
                 auto* cxx_array = static_cast<DataArrayBase*>(array);
                 auto cxx_shape = std::vector<uintptr_t>(shape, shape + shape_count);
@@ -1269,7 +1278,7 @@ public:
             }, array, shape, shape_count);
         };
 
-        array.swap_axes = [](void* array, uintptr_t axis_1, uintptr_t axis_2) {
+        array.swap_axes = [](void* array, uintptr_t axis_1, uintptr_t axis_2) noexcept {
             return details::catch_exceptions([](void* array, uintptr_t axis_1, uintptr_t axis_2){
                 auto* cxx_array = static_cast<DataArrayBase*>(array);
                 cxx_array->swap_axes(axis_1, axis_2);
@@ -1281,7 +1290,7 @@ public:
             const void* input,
             const mts_data_movement_t* moves,
             uintptr_t moves_count
-        ) {
+        ) noexcept {
             return details::catch_exceptions([](
                 void* array,
                 const void* input,
@@ -1667,7 +1676,7 @@ public:
         // RAII guard to ensure dl_managed_tensor is deleted if any error occurs
         struct AutoDeleteDLManagedTensor {
             DLManagedTensorVersioned* ptr;
-            ~AutoDeleteDLManagedTensor() {
+            ~AutoDeleteDLManagedTensor() noexcept {
                 if (ptr != nullptr && ptr->deleter != nullptr) {
                     ptr->deleter(ptr);
                 }
@@ -1806,6 +1815,9 @@ private:
     template <typename U>
     friend bool operator==(const SimpleDataArray<U>& lhs, const SimpleDataArray<U>& rhs);
 };
+
+static_assert(std::is_nothrow_move_constructible_v<SimpleDataArray<double>>, "SimpleDataArray<double> must be nothrow move-constructible");
+static_assert(std::is_nothrow_move_assignable_v<SimpleDataArray<double>>, "SimpleDataArray<double> must be nothrow move-assignable");
 
 /// Compare this `SimpleDataArray` with another `SimpleDataArray`. The arrays are
 /// equal if and only if both the shape and data are equal.
@@ -1954,6 +1966,9 @@ private:
     std::vector<uintptr_t> shape_;
 };
 
+static_assert(std::is_nothrow_move_constructible_v<EmptyDataArray<double>>, "EmptyDataArray<double> must be nothrow move-constructible");
+static_assert(std::is_nothrow_move_assignable_v<EmptyDataArray<double>>, "EmptyDataArray<double> must be nothrow move-assignable");
+
 /// Create an `EmptyDataArray` with the given `shape` and runtime `dtype`.
 ///
 /// This dispatches on `dtype` to instantiate `EmptyDataArray<T>` with the
@@ -2007,7 +2022,7 @@ inline mts_status_t details::default_create_array(
     uintptr_t shape_count,
     DLDataType dtype,
     mts_array_t* array
-) {
+) noexcept {
     return details::catch_exceptions([](const uintptr_t* shape_ptr, uintptr_t shape_count, DLDataType dtype, mts_array_t* array){
         auto shape = std::vector<size_t>();
         for (size_t i=0; i<shape_count; i++) {

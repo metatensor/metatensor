@@ -929,7 +929,7 @@ public:
         // last reference to `owner` goes away.
         auto owner = std::shared_ptr<DLManagedTensorVersioned>(
             dl_managed_tensor,
-            [](DLManagedTensorVersioned* tensor) {
+            [](DLManagedTensorVersioned* tensor) noexcept {
                 if (tensor->deleter != nullptr) {
                     tensor->deleter(tensor);
                 }

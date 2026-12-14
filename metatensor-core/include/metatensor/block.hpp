@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cstring>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include <metatensor.h>
@@ -74,7 +75,7 @@ public:
         (void)reserved_;
     }
 
-    ~TensorBlock() {
+    ~TensorBlock() noexcept {
         if (!is_view_) {
             mts_block_free(block_);
         }
@@ -498,4 +499,8 @@ private:
     /// ABI
     uint8_t reserved_[16];
 };
+
+static_assert(std::is_nothrow_move_constructible_v<TensorBlock>, "TensorBlock must be nothrow move-constructible");
+static_assert(std::is_nothrow_move_assignable_v<TensorBlock>, "TensorBlock must be nothrow move-assignable");
+
 } // namespace metatensor
