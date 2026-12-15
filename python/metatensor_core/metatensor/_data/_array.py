@@ -546,6 +546,15 @@ def _mts_array_as_dlpack(this, dl_managed_tensor_ptr_ptr, device, stream, max_ve
         wrapper.array, dl_device=device, stream=stream, max_version=max_version
     )
 
+    # torch does not expose its MPS command queue, so the consumer can not order its
+    # work after torch's. Wait for the data to be ready instead.
+    if (
+        is_torch_array(wrapper.array)
+        and device.device_type == DLDeviceType.kDLMetal
+        and stream != -1
+    ):
+        torch.mps.synchronize()
+
     dl_managed_tensor_ptr_ptr[0] = versioned_ptr
     return
 

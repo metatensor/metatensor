@@ -23,6 +23,8 @@ a changelog](https://keepachangelog.com/en/1.1.0/) format. This project follows
 
 - `mts_array_t.as_dlpack` now passes the stream to `__dlpack__` as an `int`
   for python arrays
+- `mts_array_t.as_dlpack` now waits for pending work on torch MPS tensors, so
+  that the data is ready when used outside of torch
 
 ## [Version 0.2.7](https://github.com/metatensor/metatensor/releases/tag/metatensor-core-v0.2.7) - 2026-11-24
 
