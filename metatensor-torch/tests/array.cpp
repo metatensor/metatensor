@@ -1,3 +1,4 @@
+#include <ATen/detail/MPSHooksInterface.h>
 #include <torch/torch.h>
 #include <torch/version.h>
 
@@ -340,6 +341,27 @@ TEST_CASE("DLPack conversion") {
             SUCCEED("CUDA stream validation checks skipped because CUDA is not available");
         }
     }
+
+#if TORCH_VERSION_MAJOR > 2 || (TORCH_VERSION_MAJOR == 2 && TORCH_VERSION_MINOR >= 8)
+    SECTION("MPS synchronization") {
+        if (torch::mps::is_available()) {
+            auto tensor = torch::ones({1000}, torch::TensorOptions().device(torch::kMPS));
+            // the clone is only queued by torch, `as_dlpack` should wait for it
+            auto array = TorchDataArray(tensor.clone());
+
+            const auto& mps = at::detail::getMPSHooks();
+            auto event = mps.acquireEvent(/*enable_timing=*/false);
+            mps.recordEvent(event);
+            CHECK_FALSE(mps.queryEvent(event));
+
+            auto* dl_managed = array.as_dlpack(/*device=*/{kDLMetal, 0}, /*stream=*/nullptr, /*max_version=*/version);
+            CHECK(mps.queryEvent(event));
+
+            dl_managed->deleter(dl_managed);
+            mps.releaseEvent(event);
+        }
+    }
+#endif
 
     SECTION("device transfer") {
         for (auto [device, dl_device]: available_devices()) {

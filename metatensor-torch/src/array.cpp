@@ -2,6 +2,7 @@
 #include <vector>
 #include <cstdint>
 
+#include <torch/mps.h>
 #include <torch/script.h>
 #include <torch/version.h>
 
@@ -436,6 +437,12 @@ DLManagedTensorVersioned* TorchDataArray::as_dlpack(DLDevice device, const int64
             }
         }
 #endif
+    }
+
+    // torch does not expose its MPS command queue, so the consumer can not order
+    // its work after torch's. Wait for the data to be ready instead.
+    if (tensor_to_pack.is_mps() && (stream == nullptr || *stream != -1)) {
+        torch::mps::synchronize();
     }
 
 #if TORCH_VERSION_MAJOR == 2 && TORCH_VERSION_MINOR >= 9

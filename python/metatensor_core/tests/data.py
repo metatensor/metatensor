@@ -431,6 +431,22 @@ class TestTorchData(MtsArrayMixin):
         dl_tensor.contents.deleter(dl_tensor)
         free_mts_array(mts_array)
 
+    @pytest.mark.skipif(not can_use_mps_backend(), reason="requires MPS")
+    def test_as_dlpack_mps_synchronize(self):
+        # the clone is only queued by torch, `as_dlpack` should wait for it
+        mts_array = metatensor._data.create_mts_array(
+            torch.ones(1000, device="mps").clone()
+        )
+        event = torch.mps.Event()
+        event.record()
+        assert not event.query()
+
+        dl_tensor = call_as_dlpack(mts_array, DLDevice(DLDeviceType.kDLMetal, 0))
+        assert event.query()
+
+        dl_tensor.contents.deleter(dl_tensor)
+        free_mts_array(mts_array)
+
 
 def _get_shape(mts_array, test):
     shape_ptr = ctypes.POINTER(c_uintptr_t)()
