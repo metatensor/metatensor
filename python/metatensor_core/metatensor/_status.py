@@ -101,13 +101,13 @@ def _get_exception(status=None):
     message = ctypes.c_char_p()
     origin = ctypes.c_char_p()
     user_data = ctypes.c_void_p()
-    status = lib.mts_last_error(
+    last_error_status = lib.mts_last_error(
         ctypes.byref(message), ctypes.byref(origin), ctypes.byref(user_data)
     )
 
-    if status != mts_status_t.MTS_SUCCESS:
+    if last_error_status != mts_status_t.MTS_SUCCESS:
         return MetatensorError(
-            "INTERNAL ERROR: failed to get the last error", status=status
+            "INTERNAL ERROR: failed to get the last error", status=last_error_status
         )
 
     if origin.value == b"Python exception" and user_data.value is not None:
