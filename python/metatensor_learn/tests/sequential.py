@@ -173,3 +173,9 @@ def test_state_dict_structure():
     assert set(state_dict["_extra_state"].keys()) == set()
     assert set(state_dict["module_map._extra_state"].keys()) == {"_in_keys"}
     check_labels_state_dict(state_dict["module_map._extra_state"]["_in_keys"])
+
+
+def test_invalid_in_keys():
+    message = "`in_keys` must be a `Labels` object."
+    with pytest.raises(TypeError, match=message):
+        nn.Sequential(["not", "labels"])

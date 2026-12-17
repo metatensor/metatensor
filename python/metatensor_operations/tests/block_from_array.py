@@ -156,3 +156,14 @@ def test_torch_with_components():
     np.testing.assert_equal(
         block.properties.values, np.arange(array.shape[2]).reshape((-1, 1))
     )
+
+
+def test_too_many_names():
+    message = (
+        "the array provided to `block_from_array` with shape \\(4, 4\\) does not "
+        "have enough dimensions to match the sample and property names"
+    )
+    with pytest.raises(ValueError, match=message):
+        mts.block_from_array(
+            np.zeros((4, 4)), sample_names=["a", "b"], property_names=["c"]
+        )

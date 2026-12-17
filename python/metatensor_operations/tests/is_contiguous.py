@@ -64,3 +64,28 @@ def test_is_contiguous_block(tensor):
 def test_is_contiguous(tensor, non_contiguous_tensor):
     assert mts.is_contiguous(tensor)
     assert not mts.is_contiguous(non_contiguous_tensor)
+
+
+def test_non_contiguous_gradients(tensor):
+    block = tensor.block(0)
+    non_contiguous = _non_contiguous_block(block)
+
+    # contiguous values, but non-contiguous gradients
+    new_block = TensorBlock(
+        values=block.values,
+        samples=block.samples,
+        components=block.components,
+        properties=block.properties,
+    )
+    for parameter, gradient in non_contiguous.gradients():
+        new_block.add_gradient(
+            parameter,
+            TensorBlock(
+                values=gradient.values,
+                samples=gradient.samples,
+                components=gradient.components,
+                properties=gradient.properties,
+            ),
+        )
+
+    assert not mts.is_contiguous_block(new_block)

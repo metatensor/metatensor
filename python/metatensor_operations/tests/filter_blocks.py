@@ -109,3 +109,17 @@ def test_copy_flag(tensor):
         assert np.all(
             new_tensor_not_copied[key].values == new_tensor_copied[key].values[:] + 3.14
         )
+
+
+def test_errors(tensor):
+    message = "`tensor` must be a metatensor TensorMap, not <class 'int'>"
+    with pytest.raises(TypeError, match=message):
+        mts.filter_blocks(3, tensor.keys)
+
+    message = "`keys` must be a metatensor Labels, not <class 'int'>"
+    with pytest.raises(TypeError, match=message):
+        mts.filter_blocks(tensor, 3)
+
+    message = "`copy` must be a boolean, not <class 'int'>"
+    with pytest.raises(TypeError, match=message):
+        mts.filter_blocks(tensor, tensor.keys, copy=1)

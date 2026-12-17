@@ -193,3 +193,45 @@ def test_copy_flag(tensor):
         assert np.all(
             new_tensor_not_copied[key].values == new_tensor_copied[key].values[:] + 3.14
         )
+
+
+def test_drop_empty_blocks_copy():
+    block = TensorBlock(
+        values=np.array([[1.0, 2.0]]),
+        samples=Labels.range("s", 1),
+        components=[],
+        properties=Labels.range("p", 2),
+    )
+    empty_block = TensorBlock(
+        values=np.zeros((0, 2)),
+        samples=Labels.empty("s"),
+        components=[],
+        properties=Labels.range("p", 2),
+    )
+    tensor = TensorMap(Labels.range("key", 2), [block, empty_block])
+
+    copied = mts.drop_empty_blocks(tensor, copy=True)
+    assert copied.keys == Labels.range("key", 1)
+
+    tensor.block(0).values[:] = 42.0
+    assert np.all(copied.block(0).values == np.array([[1.0, 2.0]]))
+
+
+def test_errors(tensor):
+    message = "`tensor` must be a metatensor TensorMap, not <class 'int'>"
+    with pytest.raises(TypeError, match=message):
+        mts.drop_blocks(3, tensor.keys)
+
+    with pytest.raises(TypeError, match=message):
+        mts.drop_empty_blocks(3)
+
+    message = "`keys` must be a metatensor Labels, not <class 'int'>"
+    with pytest.raises(TypeError, match=message):
+        mts.drop_blocks(tensor, 3)
+
+    message = "`copy` must be a boolean, not <class 'int'>"
+    with pytest.raises(TypeError, match=message):
+        mts.drop_blocks(tensor, tensor.keys, copy=1)
+
+    with pytest.raises(TypeError, match=message):
+        mts.drop_empty_blocks(tensor, copy=1)

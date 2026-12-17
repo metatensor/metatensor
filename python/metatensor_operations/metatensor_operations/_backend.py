@@ -8,7 +8,6 @@
 # See metatensor-torch/metatensor/torch/operations.py for more information.
 #
 # Any change to this file MUST be also be made to `metatensor/torch/operations.py`.
-import re
 import warnings
 from typing import Union
 
@@ -56,16 +55,6 @@ def torch_jit_annotate(type, value):
     mode (i.e. when using classes from metatensor-core).
     """
     return value
-
-
-_VERSION_REGEX = re.compile(r"(\d+)\.(\d+)\.*.")
-
-
-def _version_at_least(version, expected):
-    version = tuple(map(int, _VERSION_REGEX.match(version).groups()))
-    expected = tuple(map(int, _VERSION_REGEX.match(expected).groups()))
-
-    return version >= expected
 
 
 # Warning: this function (as all functions in this module) is part of the public API of

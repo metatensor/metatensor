@@ -12,7 +12,10 @@ torch = pytest.importorskip("torch")
 from metatensor.learn.nn import EquivariantTransformation  # noqa: E402
 
 from ._rotation_utils import WignerDReal  # noqa: E402
-from ._tests_utils import check_labels_state_dict  # noqa: E402
+from ._tests_utils import (  # noqa: E402
+    check_labels_state_dict,
+    equivariant_tensor_map,
+)
 
 
 DATA_ROOT = os.path.join(
@@ -156,3 +159,31 @@ def test_state_dict_structure():
     assert set(state_dict["module_map._extra_state"].keys()) == {"_in_keys"}
     check_labels_state_dict(state_dict["module_map._extra_state"]["_in_keys"])
     assert set(state_dict["module_map.module_list.1._extra_state"].keys()) == set()
+
+
+def test_default_invariant_keys():
+    tensor = equivariant_tensor_map()
+    module = EquivariantTransformation(
+        [torch.nn.Tanh(), torch.nn.Tanh()],
+        tensor.keys,
+        in_features=3,
+        out_properties=[block.properties for block in tensor.blocks()],
+    )
+    output = module(tensor)
+
+    # the first block is invariant, the second one is covariant
+    invariant = tensor.block(0).values
+    assert torch.allclose(output.block(0).values, torch.tanh(invariant))
+
+    covariant = tensor.block(1).values
+    norm = covariant.norm(dim=1, keepdim=True)
+    assert torch.allclose(output.block(1).values, torch.tanh(norm) * covariant)
+
+
+def test_missing_out_features():
+    tensor = equivariant_tensor_map()
+    message = "If `out_features` is not provided, `out_properties` must be provided."
+    with pytest.raises(ValueError, match=message):
+        EquivariantTransformation(
+            [torch.nn.Tanh(), torch.nn.Tanh()], tensor.keys, in_features=3
+        )

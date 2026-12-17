@@ -132,6 +132,7 @@ def namedtuple(typename, field_names):
 
     # For pickling to work, the __module__ variable needs to be set to the frame
     # where the named tuple is created.
+    module = None
     try:
         module = sys._getframemodulename(1) or "__main__"
     except AttributeError:

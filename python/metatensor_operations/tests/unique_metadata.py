@@ -215,3 +215,6 @@ def test_unique_metadata_block_errors(real_tensor):
     message = "'ciao' not found in the dimensions of these Labels"
     with pytest.raises(ValueError, match=message):
         mts.unique_metadata(real_tensor, axis="samples", names=["ciao"])
+
+    with pytest.raises(ValueError, match=message):
+        mts.unique_metadata(real_tensor, axis="properties", names=["ciao"])

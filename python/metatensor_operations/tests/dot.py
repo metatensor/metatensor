@@ -1,6 +1,7 @@
 import os
 
 import numpy as np
+import pytest
 
 import metatensor as mts
 from metatensor import Labels, TensorBlock, TensorMap
@@ -95,3 +96,21 @@ def test_self_dot_components():
             assert np.allclose(
                 expected_gradient_values, result_gradient.values, rtol=1e-13
             )
+
+
+def test_errors():
+    tensor = mts.load(os.path.join(DATA_ROOT, "qm7-spherical-expansion.mts"))
+    no_gradients = mts.remove_gradients(tensor)
+
+    message = "TensorBlocks in `dot` should have the same properties"
+    with pytest.raises(ValueError, match=message):
+        mts.dot(tensor, mts.rename_dimension(no_gradients, "properties", "n", "x"))
+
+    message = "the second TensorMap in `dot` should not have components"
+    with pytest.raises(ValueError, match=message):
+        mts.dot(tensor, no_gradients)
+
+    no_components = mts.load(os.path.join(DATA_ROOT, "qm7-power-spectrum.mts"))
+    message = "the second TensorMap in `dot` should not have gradients"
+    with pytest.raises(ValueError, match=message):
+        mts.dot(no_components, no_components)

@@ -1,6 +1,6 @@
 import pytest
 
-from metatensor import Labels
+from metatensor import Labels, TensorBlock, TensorMap
 
 
 torch = pytest.importorskip("torch")
@@ -64,6 +64,15 @@ def test_module_map(tensor, out_properties):
             assert torch.allclose(
                 ref_gradient_values, out_block.gradient(parameter).values
             )
+
+
+def test_mismatched_lengths():
+    in_keys = Labels.range("key", 3)
+    modules = [torch.nn.Identity(), torch.nn.Identity()]
+
+    message = "in_keys and modules must match in length, but found 3 keys and 2 modules"
+    with pytest.raises(ValueError, match=message):
+        ModuleMap(in_keys, modules)
 
 
 @pytest.mark.filterwarnings("ignore:.*If you are using PyTorch.*")
@@ -185,3 +194,44 @@ def test_to_dtype(tensor):
     tensor = tensor.to(dtype=torch.float64)
     output = tensor_module(tensor)
     assert output.dtype == tensor.dtype
+
+
+def test_from_module(tensor):
+    linear = torch.nn.Linear(2, 3)
+    module_map = ModuleMap.from_module(tensor.keys, linear)
+
+    assert len(module_map.module_list) == len(tensor.keys)
+    for module in module_map.module_list:
+        # each block gets its own copy of the module
+        assert module is not linear
+        assert torch.equal(module.weight, linear.weight)
+        assert torch.equal(module.bias, linear.bias)
+
+    output = module_map(tensor)
+    expected = linear(tensor.block(0).values)
+    assert torch.allclose(output.block(0).values, expected)
+
+
+def test_missing_key(tensor):
+    in_keys = Labels(["_"], torch.tensor([[1]]))
+    module_map = ModuleMap(in_keys, [torch.nn.Identity()])
+
+    message = "not found in modules"
+    with pytest.raises(KeyError, match=message):
+        module_map(tensor)
+
+
+def test_gradients_of_gradients():
+    properties = Labels(["p"], torch.tensor([[0]]))
+    samples = Labels(["sample"], torch.tensor([[0], [1]]))
+
+    block = TensorBlock(torch.rand(2, 1), samples, [], properties)
+    gradient = TensorBlock(torch.rand(2, 1), samples, [], properties)
+    gradient.add_gradient("g", TensorBlock(torch.rand(2, 1), samples, [], properties))
+    block.add_gradient("g", gradient)
+    tensor = TensorMap(Labels(["_"], torch.tensor([[0]])), [block])
+
+    module_map = ModuleMap(tensor.keys, [torch.nn.Identity()])
+    message = "gradients of gradients are not supported"
+    with pytest.raises(NotImplementedError, match=message):
+        module_map(tensor)

@@ -241,12 +241,6 @@ class TensorBlock:
     def __deepcopy__(self, _memodict):
         return self.copy(deep=True)
 
-    def __reduce__(self):
-        raise NotImplementedError(
-            "Pickling for is not implemented for TensorBlocks, wrap the block in a "
-            "TensorMap first"
-        )
-
     def __len__(self) -> int:
         """
         Get the length of the values stored in this block (i.e. the number of samples in

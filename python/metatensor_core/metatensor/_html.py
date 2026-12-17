@@ -405,19 +405,19 @@ def tensor_map_html(
                 result.append(_block_cell(blocks[visible_count + i]))
                 result.append("</tr>")
             result.append("</tbody>")
-            result.append("</table>")
 
             if remaining_entries > 0:
                 result.append("<tbody>")
                 result.append("<tr>")
                 result.append(
-                    f'<td colspan="{n_columns}"'
+                    f'<td colspan="{n_columns + 1}"'
                     " style='text-align: left;'>"
                     f"... and {remaining_entries} more</td>"
                 )
                 result.append("</tr>")
                 result.append("</tbody>")
 
+            result.append("</table>")
             result.append("</details>")
 
     result.append("</div>")

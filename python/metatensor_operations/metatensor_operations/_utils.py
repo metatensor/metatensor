@@ -9,14 +9,6 @@ class NotEqualError(Exception):
     pass
 
 
-def check_same_keys(a: TensorMap, b: TensorMap, fname: str) -> bool:
-    """
-    Returns true if the keys of 2 TensorMaps are the same, without specification of the
-    order, and false otherwise.
-    """
-    return not bool(check_same_keys_impl(a, b, fname))
-
-
 def check_same_keys_raise(a: TensorMap, b: TensorMap, fname: str) -> None:
     """
     If the keys of 2 TensorMaps are not the same, raises a NotEqualError, otherwise
@@ -61,19 +53,6 @@ def check_same_keys_impl(a: TensorMap, b: TensorMap, fname: str) -> str:
         return f"inputs to '{fname}' should have the same keys"
 
     return ""
-
-
-def check_blocks(
-    a: TensorBlock,
-    b: TensorBlock,
-    fname: str,
-    check: Union[List[str], str] = "all",
-) -> bool:
-    """
-    Checks if the metadata of 2 TensorBlocks are the same. If not, returns false.
-    Otherwise returns true.
-    """
-    return not bool(check_blocks_impl(a, b, fname, check))
 
 
 def check_blocks_raise(
@@ -171,33 +150,6 @@ def check_blocks_impl(
                 "choose from 'samples', 'properties' and 'components'"
             )
     return ""
-
-
-def check_same_gradients(
-    a: TensorBlock,
-    b: TensorBlock,
-    fname: str,
-    check: Union[List[str], str] = "all",
-) -> bool:
-    """
-    Check if metadata between the gradients of 2 TensorBlocks is consistent for an
-    operation. If they are the same, true is returned, otherwise false.
-
-    The functions verifies that that the metadata of the given check is the same, in
-    terms of length, dimension names, and order of the values.
-
-    If check is None it only checks if the ``'parameters'`` are consistent.
-
-    :param a: first :py:class:`TensorBlock` for check
-    :param b: second :py:class:`TensorBlock` for check
-    :param fname: name of the function where the check is performed. The input will be
-        used to generate a meaningful error message.
-    :param check: Which parts of the metadata to check. This can be a list containing
-        any of ``'samples'``, ``'components'``, and ``'properties'``; or the string
-        ``'all'`` to check everything. Defaults to ``'all'``. If you only want to check
-        if the two blocks have the same gradients, pass an empty list ``check=[]``.
-    """
-    return not bool(check_same_gradients_impl(a, b, fname, check))
 
 
 def check_same_gradients_raise(

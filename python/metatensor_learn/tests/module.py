@@ -736,3 +736,136 @@ def test_non_default_dtype_device(devices_to_test):
         module = DtypeDeviceModule(device=device, dtype=torch.float32)
         assert module._mts_helper.device.type == device
         assert module._mts_helper.dtype == torch.float32
+
+
+def test_register_buffer_errors():
+    module = nn.Module()
+
+    message = (
+        "register_buffer expects a torch.Tensor, None, or a value containing "
+        "metatensor types \\(Labels, TensorBlock, TensorMap\\), got int"
+    )
+    with pytest.raises(TypeError, match=message):
+        module.register_buffer("value", 42)
+
+    message = (
+        "register_buffer expects a torch.Tensor, None, or a value containing "
+        "metatensor types \\(Labels, TensorBlock, TensorMap\\), got list"
+    )
+    with pytest.raises(TypeError, match=message):
+        module.register_buffer("value", [42])
+
+    labels = Labels(["test"], torch.arange(2).reshape(-1, 1))
+    module.register_buffer("labels", labels)
+    message = "buffer 'labels' is already registered"
+    with pytest.raises(KeyError, match=message):
+        module.register_buffer("labels", labels)
+
+
+def test_register_buffer_wrapper():
+    module = nn.Module()
+    labels = Labels(["test"], torch.arange(2).reshape(-1, 1))
+    module.register_buffer("labels", nn.Buffer(labels))
+
+    assert isinstance(module.labels, Labels)
+    assert module.labels == labels
+    assert "labels" in module.state_dict()["_extra_state"]
+
+
+def test_metatensor_torch_data():
+    mts_torch = pytest.importorskip("metatensor.torch")
+
+    module = nn.Module()
+    labels = mts_torch.Labels(["test"], torch.arange(2).reshape(-1, 1))
+
+    warning_message = (
+        "Trying to use code from ``metatensor.learn`` with objects from "
+        "metatensor-torch, you should use the code from `metatensor.torch.learn` "
+        "instead"
+    )
+    error_message = "register_buffer expects a torch.Tensor"
+    with pytest.warns(UserWarning, match=warning_message):
+        with pytest.raises(TypeError, match=error_message):
+            module.register_buffer("labels", labels)
+
+
+def test_empty_containers():
+    class EmptyModule(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.register_buffer("empty_dict", {})
+            self.register_buffer("empty_list", [])
+            self.register_buffer("empty_tuple", ())
+            keys = Labels(["key"], torch.zeros((0, 1), dtype=torch.int64))
+            self.register_buffer("empty_tensor", TensorMap(keys, []))
+
+    module = EmptyModule()
+    module.to(dtype=torch.float32)
+    assert module.empty_dict == {}
+    assert module.empty_list == []
+    assert module.empty_tuple == ()
+    assert len(module.empty_tensor) == 0
+
+    state_dict = module.state_dict()
+    extra_state = state_dict["_extra_state"]
+    assert extra_state["empty_dict"] == {}
+    assert extra_state["empty_list"] == []
+    assert extra_state["empty_tuple"] == ()
+    assert extra_state["empty_tensor"][0] == "metatensor.TensorMap"
+
+    module = EmptyModule()
+    module.load_state_dict(state_dict)
+    assert module.empty_dict == {}
+    assert module.empty_list == []
+    assert module.empty_tuple == ()
+    assert len(module.empty_tensor) == 0
+    assert module.empty_tensor.keys.names == ["key"]
+
+
+def test_mixed_data_state_dict():
+    labels = Labels(["test"], torch.arange(2).reshape(-1, 1))
+
+    module = nn.Module()
+    module.register_buffer("mixed", {"labels": labels, "not_metatensor": 42})
+    message = (
+        "Dict containing both metatensor and other data together are not supported"
+    )
+    with pytest.raises(TypeError, match=message):
+        module.state_dict()
+
+    module = nn.Module()
+    module.register_buffer("mixed", [labels, "not_metatensor"])
+    message = (
+        "List containing both metatensor and other data together are not supported"
+    )
+    with pytest.raises(TypeError, match=message):
+        module.state_dict()
+
+
+def test_load_invalid_state_dict():
+    module = nn.Module()
+    module.register_buffer("labels", Labels(["test"], torch.arange(2).reshape(-1, 1)))
+    serialized = module.state_dict()["_extra_state"]["labels"]
+
+    extra_state = {"labels": {"labels": serialized, "not_metatensor": 42}}
+    message = (
+        "Dict containing both metatensor and other data together are not supported"
+    )
+    with pytest.raises(TypeError, match=message):
+        module.set_extra_state(extra_state)
+
+    extra_state = {"labels": [serialized, "not_metatensor"]}
+    message = (
+        "List containing both metatensor and other data together are not supported"
+    )
+    with pytest.raises(TypeError, match=message):
+        module.set_extra_state(extra_state)
+
+    extra_state = {"labels": ("metatensor.Unknown", serialized[1], serialized[2])}
+    message = "got unexpected class name: 'metatensor.Unknown'"
+    with pytest.raises(ValueError, match=message):
+        module.set_extra_state(extra_state)
+
+    # empty tuples are loaded as-is
+    module.set_extra_state({"labels": ()})
+    assert module.labels == ()

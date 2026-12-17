@@ -65,6 +65,33 @@ def test_constructor_errors():
     with pytest.raises(TypeError, match=message):
         TensorBlock(values, samples, components, "properties")
 
+    # labels with a different array backend than the values
+    torch_values = torch.tensor(values)
+    torch_samples = samples.to(array_backend="torch")
+    torch_components = [c.to(array_backend="torch") for c in components]
+    torch_properties = properties.to(array_backend="torch")
+
+    message = (
+        "the samples must have the same array backend as the values, "
+        "got 'numpy' and 'torch'"
+    )
+    with pytest.raises(ValueError, match=message):
+        TensorBlock(torch_values, samples, torch_components, torch_properties)
+
+    message = (
+        "the components must have the same array backend as the values, "
+        "got 'numpy' and 'torch'"
+    )
+    with pytest.raises(ValueError, match=message):
+        TensorBlock(torch_values, torch_samples, components, torch_properties)
+
+    message = (
+        "the properties must have the same array backend as the values, "
+        "got 'numpy' and 'torch'"
+    )
+    with pytest.raises(ValueError, match=message):
+        TensorBlock(torch_values, torch_samples, torch_components, properties)
+
 
 def test_gradient_errors(block):
     # missing "sample" column
@@ -111,6 +138,24 @@ def test_gradient_errors(block):
     )
     with pytest.raises(MetatensorError, match=message):
         block.add_gradient("g", gradient)
+
+    # adding gradients to a view inside another block
+    block.add_gradient(
+        "g",
+        TensorBlock(
+            values=np.zeros((1, 2)),
+            samples=Labels(["sample"], np.array([[0]])),
+            components=[],
+            properties=block.properties,
+        ),
+    )
+
+    message = (
+        "cannot add gradient on this block since it is a view inside "
+        "a TensorMap or another TensorBlock"
+    )
+    with pytest.raises(ValueError, match=message):
+        block.gradient("g").add_gradient("h", gradient)
 
 
 def test_repr(block):
@@ -461,6 +506,27 @@ def test_different_dtype():
         )
 
 
+def test_unsupported_dtype():
+    # metatensor-core needs to know the dtype of the values when adding gradients,
+    # which fails for dtypes that can not be represented with DLPack
+    block = TensorBlock(
+        values=np.array([["a"]]),
+        samples=Labels.range("s", 1),
+        components=[],
+        properties=Labels.range("p", 1),
+    )
+    gradient = TensorBlock(
+        values=np.array([["b"]]),
+        samples=Labels.range("sample", 1),
+        components=[],
+        properties=Labels.range("p", 1),
+    )
+
+    message = "unsupported numpy dtype kind: 'U' \\(<U1\\)"
+    with pytest.raises(ValueError, match=message):
+        block.add_gradient("g", gradient)
+
+
 def test_to():
     block = TensorBlock(
         values=np.array([[3.0, 4.0]]),
@@ -591,6 +657,10 @@ def test_to_torch_multiple_args():
     assert isinstance(block.gradient("g").values, torch.Tensor)
     assert block.values.dtype == torch.float32
     assert block.gradient("g").values.dtype == torch.float32
+
+    message = "can not give a dtype twice in `TensorBlock.to`"
+    with pytest.raises(ValueError, match=message):
+        _ = block.to(torch.float64, dtype=torch.float64)
 
 
 def test_to_backend_and_device():

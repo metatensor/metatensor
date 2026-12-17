@@ -1,6 +1,7 @@
 import os
 
 import numpy as np
+import pytest
 
 
 try:
@@ -411,3 +412,30 @@ def test_finite_difference():
     _gradcheck.check_finite_differences(mean, array, parameter="g")
     _gradcheck.check_finite_differences(var, array, parameter="g")
     _gradcheck.check_finite_differences(std, array, parameter="g")
+
+
+def test_var_block():
+    tensor = mts.load(os.path.join(DATA_ROOT, "qm7-power-spectrum.mts"))
+    block = tensor.block(0)
+
+    var_block = mts.var_over_samples_block(block, "atom")
+    std_block = mts.std_over_samples_block(block, "atom")
+    assert np.allclose(var_block.values, std_block.values**2)
+
+    var_block = mts.var_over_properties_block(block, "n_1")
+    std_block = mts.std_over_properties_block(block, "n_1")
+    assert np.allclose(var_block.values, std_block.values**2)
+
+
+def test_invalid_names():
+    tensor = mts.load(os.path.join(DATA_ROOT, "qm7-power-spectrum.mts"))
+
+    message = "one of the requested sample name \\(foo\\) is not part of this TensorMap"
+    with pytest.raises(ValueError, match=message):
+        mts.sum_over_samples(tensor, "foo")
+
+    message = (
+        "one of the requested property name \\(foo\\) is not part of this TensorMap"
+    )
+    with pytest.raises(ValueError, match=message):
+        mts.sum_over_properties(tensor, "foo")

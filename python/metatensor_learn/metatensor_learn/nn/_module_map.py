@@ -146,7 +146,7 @@ class ModuleMap(Module):
         if len(in_keys) != len(modules):
             raise ValueError(
                 "in_keys and modules must match in length, but found "
-                f"{len(in_keys) != len(modules)} [len(in_keys) != len(modules)]"
+                f"{len(in_keys)} keys and {len(modules)} modules"
             )
 
         self.register_buffer("_in_keys", in_keys)

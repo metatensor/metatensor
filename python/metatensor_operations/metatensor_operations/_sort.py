@@ -352,14 +352,13 @@ def sort(
             sort_keys = False
 
     elif isinstance(axes, list):
-        axes_list = axes
-
-        if "keys" in axes_list:
-            keys_index = axes_list.index("keys")
-            sort_keys = True
-            axes_list.pop(keys_index)
-        else:
-            sort_keys = False
+        axes_list: List[str] = []
+        sort_keys = False
+        for axis in axes:
+            if axis == "keys":
+                sort_keys = True
+            else:
+                axes_list.append(axis)
 
     else:
         if torch_jit_is_scripting():
