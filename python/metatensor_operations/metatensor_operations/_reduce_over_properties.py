@@ -117,9 +117,7 @@ def _reduce_over_properties_block(
 
     if reduction == "mean" or reduction == "std" or reduction == "var":
         bincount = _dispatch.make_like(_dispatch.bincount(index), values_sum)
-        bin_shape = list(block_values.shape)
-        bin_shape = [(-1 if i == 1 else 1) for i in range(len(shape))]
-        bincount = bincount.reshape(bin_shape)
+        bincount = bincount.reshape((1,) * (len(shape) - 1) + (-1,))
         values_mean = values_sum / bincount
 
         if reduction == "std" or reduction == "var":
@@ -217,65 +215,35 @@ def _reduce_over_properties_block(
                 )
 
                 values_grad_result = values_grad_result / bincount
-                sample_indices = gradient.samples.values[:, 0]
+
+                # get the mean and std of the sample corresponding to each gradient
+                # sample, adding dimensions of size 1 for the gradient components
+                sample_indices = gradient.samples.column("sample")
+                diff_components = len(gradient_values.shape) - len(block_values.shape)
+                gradient_shape = [len(gradient.samples)] + [1] * diff_components
+                for dimension in values_mean.shape[1:]:
+                    gradient_shape.append(dimension)
+
+                gradient_values_result = (
+                    values_grad_result
+                    - gradient_values_result
+                    * values_mean[sample_indices].reshape(gradient_shape)
+                )
+
                 if reduction == "var":
-                    for i, _ in enumerate(new_gradient_properties):
-                        shape = (-1,) + (1,) * (gradient_values_result.ndim - 2)
-                        gradient_values_result = _dispatch.scatter_last_dim(
-                            gradient_values_result,
-                            i,
-                            _dispatch.slice_last_dim(gradient_values_result, i)
-                            * _dispatch.slice_last_dim(values_mean, i)[
-                                sample_indices
-                            ].reshape(shape),
-                        )
-                    gradient_values_result = 2 * (
-                        values_grad_result - gradient_values_result
-                    )
+                    gradient_values_result = 2 * gradient_values_result
                 else:  # std
-                    for i, _ in enumerate(new_gradient_properties):
-                        shape = (-1,) + (1,) * (gradient_values_result.ndim - 2)
-                        if torch_jit_is_scripting():
-                            gradient_values_result = _dispatch.scatter_last_dim(
-                                gradient_values_result,
-                                i,
-                                _dispatch.slice_last_dim(gradient_values_result, i)
-                                * _dispatch.slice_last_dim(values_mean, i)[
-                                    sample_indices
-                                ].reshape(shape)
-                                / _dispatch.slice_last_dim(values_result, i)[
-                                    sample_indices
-                                ].reshape(shape),
-                            )
-                        else:
-                            # no need to be torchscript compatible, let's keep it simple
-                            # only numpy raise a warning for division by zero
-                            with np.errstate(divide="ignore", invalid="ignore"):
-                                gradient_values_result[..., i] = (
-                                    values_grad_result[..., i]
-                                    - (
-                                        gradient_values_result[..., i]
-                                        * values_mean[..., i][sample_indices].reshape(
-                                            shape
-                                        )
-                                    )
-                                ) / values_result[..., i][sample_indices].reshape(shape)
-                        gradient_values_result = _dispatch.scatter_last_dim(
-                            gradient_values_result,
-                            i,
-                            _dispatch.nan_to_num(
-                                _dispatch.slice_last_dim(gradient_values_result, i),
-                                nan=0.0,
-                                posinf=0.0,
-                                neginf=0.0,
-                            ),
-                        )
-                        gradient_values_result[..., i] = _dispatch.nan_to_num(
-                            gradient_values_result[..., i],
-                            nan=0.0,
-                            posinf=0.0,
-                            neginf=0.0,
-                        )
+                    values_std = values_result[sample_indices].reshape(gradient_shape)
+                    if torch_jit_is_scripting():
+                        gradient_values_result = gradient_values_result / values_std
+                    else:
+                        # only numpy raise a warning for division by zero
+                        with np.errstate(divide="ignore", invalid="ignore"):
+                            gradient_values_result = gradient_values_result / values_std
+
+                    gradient_values_result = _dispatch.nan_to_num(
+                        gradient_values_result, nan=0.0, posinf=0.0, neginf=0.0
+                    )
 
         # no check for the len of the gradient sample is needed because there
         # always will be at least one sample in the gradient
