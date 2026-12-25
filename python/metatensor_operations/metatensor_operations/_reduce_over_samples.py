@@ -220,7 +220,9 @@ def _reduce_over_samples_block(
         _dispatch.rows_add(gradient_values_result, gradient_values, index_gradient)
 
         if reduction == "mean" or reduction == "var" or reduction == "std":
-            bincount = _dispatch.bincount(index_gradient)
+            # Only non-zero gradients have to be stored, so there can be fewer gradient
+            # samples than samples being reduced: count the latter.
+            bincount = _dispatch.bincount(index)[new_gradient_samples[:, 0]]
             bincount = bincount.reshape((-1,) + (1,) * len(other_shape))
             gradient_values_result = gradient_values_result / bincount
             if reduction == "std" or reduction == "var":
