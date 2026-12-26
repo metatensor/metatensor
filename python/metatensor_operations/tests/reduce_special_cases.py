@@ -1,6 +1,7 @@
 import os
 
 import numpy as np
+import pytest
 
 
 try:
@@ -348,7 +349,7 @@ def test_zeros_property_block_gradient():
     assert mts.equal_metadata(tensor_sum, tensor_std)
 
 
-def tensor_for_finite_differences(array, parameter) -> TensorMap:
+def tensor_for_finite_differences(array, parameter, components) -> TensorMap:
     """
     Creates a TensorMap from a set of cartesian vectors according to the function:
 
@@ -358,19 +359,24 @@ def tensor_for_finite_differences(array, parameter) -> TensorMap:
 
         \\nabla f = (3x^2, 3y^2, 3z^2)
 
-    The gradients are stored with the given ``parameter`` name.
+    The gradients are stored with the given ``parameter`` name. The values have
+    components with the shape given in ``components``, and each entry in the components
+    contains the function above with a different prefactor.
     """
     n_samples = array.shape[0]
     n_properties = array.shape[-1]
     assert array.shape == (n_samples, 3, n_properties)
 
-    values = _dispatch.sum(array**3, axis=1)
-    values_grad = 3 * array**2
+    prefactors = np.arange(1, 1 + np.prod(components, dtype=int)).reshape(-1, 1)
+    values = prefactors * _dispatch.sum(array**3, axis=1).reshape(-1, 1, n_properties)
+    values_grad = prefactors * 3 * array.reshape(-1, 3, 1, n_properties) ** 2
+
+    components_labels = [Labels.range(f"c_{i}", c) for i, c in enumerate(components)]
 
     block = mts.TensorBlock(
-        values,
+        values.reshape(n_samples, *components, n_properties),
         Labels.range("s", 10),
-        [],
+        components_labels,
         Labels(
             ["p_1", "p_2"], np.array([[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [2, 1]])
         ),
@@ -378,9 +384,9 @@ def tensor_for_finite_differences(array, parameter) -> TensorMap:
     block.add_gradient(
         parameter=parameter,
         gradient=TensorBlock(
-            values=values_grad.reshape(n_samples, 3, n_properties),
+            values=values_grad.reshape(n_samples, 3, *components, n_properties),
             samples=Labels.range("sample", len(values)),
-            components=[Labels.range("xyz", 3)],
+            components=[Labels.range("xyz", 3), *components_labels],
             properties=block.properties,
         ),
     )
@@ -388,21 +394,22 @@ def tensor_for_finite_differences(array, parameter) -> TensorMap:
     return TensorMap(Labels.range("_", 1), [block])
 
 
-def test_finite_difference():
+@pytest.mark.parametrize("components", [[], [2], [3, 2]])
+def test_finite_difference(components):
     def sum(array):
-        tensor = tensor_for_finite_differences(array, parameter="g")
+        tensor = tensor_for_finite_differences(array, "g", components)
         return mts.sum_over_properties(tensor, "p_1")
 
     def mean(array):
-        tensor = tensor_for_finite_differences(array, parameter="g")
+        tensor = tensor_for_finite_differences(array, "g", components)
         return mts.mean_over_properties(tensor, "p_1")
 
     def var(array):
-        tensor = tensor_for_finite_differences(array, parameter="g")
+        tensor = tensor_for_finite_differences(array, "g", components)
         return mts.var_over_properties(tensor, "p_1")
 
     def std(array):
-        tensor = tensor_for_finite_differences(array, parameter="g")
+        tensor = tensor_for_finite_differences(array, "g", components)
         return mts.std_over_properties(tensor, "p_1")
 
     rng = np.random.default_rng(seed=123456)
@@ -411,3 +418,16 @@ def test_finite_difference():
     _gradcheck.check_finite_differences(mean, array, parameter="g")
     _gradcheck.check_finite_differences(var, array, parameter="g")
     _gradcheck.check_finite_differences(std, array, parameter="g")
+
+
+@pytest.mark.parametrize("components", [[], [2], [3], [3, 2]])
+def test_reduce_over_properties_components(components):
+    """Check the values when reducing properties of blocks with components"""
+    rng = np.random.default_rng(seed=123456)
+    tensor = tensor_for_finite_differences(rng.random((10, 3, 6)), "g", components)
+    values = tensor[0].values.reshape(10, *components, 3, 2)
+
+    for name in ["sum", "mean", "var", "std"]:
+        reduced = getattr(mts, f"{name}_over_properties")(tensor, "p_1")
+        assert reduced[0].components == tensor[0].components
+        assert np.allclose(reduced[0].values, getattr(np, name)(values, axis=-2))

@@ -742,23 +742,6 @@ def requires_grad(array, value: bool):
         raise TypeError(UNKNOWN_ARRAY_TYPE)
 
 
-def scatter_last_dim(array, index: int, value):
-    """
-    Equivalent to array[..., index] = value, make the torch equivalent of the numpy
-    implementation torchscript compatible.
-    """
-    if isinstance(array, TorchTensor):
-        index = torch.tensor([index]).to(device=array.device)
-        dim = array.ndim - 1
-        size = [s for s in array.shape[:-1]] + [-1]
-        return array.scatter(dim, index.unsqueeze(0).expand(size), value)
-    elif isinstance(array, np.ndarray):
-        array[..., index] = value
-        return array
-    else:
-        raise TypeError(UNKNOWN_ARRAY_TYPE)
-
-
 def sign(array):
     """
     Returns an indication of the sign of the elements in the array.
