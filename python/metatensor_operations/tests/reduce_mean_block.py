@@ -53,8 +53,9 @@ def test_mean_samples_block():
         == reduce_block_ps.gradient("positions").values[3]
     )
 
+    # only 3 of the 8 atoms in this system have a non-zero gradient
     assert np.allclose(
-        np.mean(gradient[[96, 99, 102]], axis=0),
+        np.sum(gradient[[96, 99, 102]], axis=0) / 8,
         reduce_block_ps.gradient("positions").values[40],
         rtol=1e-13,
     )

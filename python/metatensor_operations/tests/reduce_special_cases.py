@@ -1,6 +1,7 @@
 import os
 
 import numpy as np
+import pytest
 
 
 try:
@@ -411,3 +412,45 @@ def test_finite_difference():
     _gradcheck.check_finite_differences(mean, array, parameter="g")
     _gradcheck.check_finite_differences(var, array, parameter="g")
     _gradcheck.check_finite_differences(std, array, parameter="g")
+
+
+@pytest.mark.parametrize("reduction", ["sum", "mean", "var", "std"])
+def test_finite_difference_sparse_gradients(reduction):
+    """Reduce over samples when some of them have no gradient for a parameter"""
+    reduce_over_samples = getattr(mts, f"{reduction}_over_samples")
+
+    # which of the three parameters each sample depends on
+    depends_on = np.array([[1, 0, 1], [1, 1, 0], [0, 1, 1], [0, 0, 1]])
+    gradient_samples = np.argwhere(depends_on)
+
+    def compute(array):
+        block = TensorBlock(
+            values=(depends_on @ array**3).reshape(-1, 1),
+            samples=Labels(
+                ["system", "atom"], np.array([[0, 0], [0, 1], [0, 2], [1, 0]])
+            ),
+            components=[],
+            properties=Labels.range("p", 1),
+        )
+        block.add_gradient(
+            parameter="g",
+            gradient=TensorBlock(
+                values=3 * array[gradient_samples[:, 1]].reshape(-1, 1) ** 2,
+                samples=Labels(["sample", "parameter"], gradient_samples),
+                components=[],
+                properties=block.properties,
+            ),
+        )
+        return reduce_over_samples(TensorMap(Labels.single(), [block]), "atom")[0]
+
+    array = np.array([0.3, 0.7, 1.1])
+    gradient = compute(array).gradient("g")
+    assert len(gradient.samples) == 4
+
+    for (sample, parameter), value in zip(
+        gradient.samples.values, gradient.values, strict=True
+    ):
+        delta = np.zeros(3)
+        delta[parameter] = 1e-6
+        difference = compute(array + delta).values - compute(array - delta).values
+        assert np.allclose(value, difference[sample] / 2e-6, rtol=1e-6)

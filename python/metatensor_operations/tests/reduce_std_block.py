@@ -90,11 +90,14 @@ def test_std_samples_block():
         if bl1.samples[i][0] == bl1.samples[gr1.samples[96][0]][0]
     ]
 
+    # only 3 of the 8 atoms in this system have a non-zero gradient
+    assert len(idx) == 8
     assert np.allclose(
         (
-            np.mean(XdX, axis=0)
+            np.sum(XdX, axis=0) / len(idx)
             - np.mean(bl1.values[idx], axis=0)
-            * np.mean(gr1.values[[96, 99, 102]], axis=0)
+            * np.sum(gr1.values[[96, 99, 102]], axis=0)
+            / len(idx)
         )
         / np.std(bl1.values[idx], axis=0),
         reduce_bl_ps.gradient("positions").values[40],
